@@ -86,7 +86,7 @@ const I18N = {
     apiKeyClear: "清除",
     apiKeyVerify: "测试 Key",
     apiKeyVerifying: "正在测试…",
-    apiKeyRemember: "在此设备记住（否则关闭标签页后清除）",
+    apiKeyRemember: "在此设备记住（公用电脑请取消勾选，关闭标签页后清除）",
     apiKeySaved: "已保存",
     apiKeyValid: "Key 有效",
     apiKeyNoBalance: "Key 有效，但账户余额不足",
@@ -164,7 +164,7 @@ const I18N = {
     apiKeyClear: "Clear",
     apiKeyVerify: "Test key",
     apiKeyVerifying: "Testing…",
-    apiKeyRemember: "Remember on this device (otherwise cleared when the tab closes)",
+    apiKeyRemember: "Remember on this device (untick on a shared computer to clear it when the tab closes)",
     apiKeySaved: "Saved",
     apiKeyValid: "Key is valid",
     apiKeyNoBalance: "Key is valid, but the account balance is insufficient",
@@ -715,7 +715,7 @@ function DeepSeekKeyPanel({
   serverHasKey: boolean;
 }) {
   const [draft, setDraft] = useState("");
-  const [remember, setRemember] = useState(storedKey?.remember ?? false);
+  const [remember, setRemember] = useState(storedKey?.remember ?? true);
   const [verifyState, setVerifyState] = useState<
     | { state: "idle" }
     | { state: "loading" }
@@ -2169,6 +2169,14 @@ export default function QuietReader() {
     }
   };
 
+  // In-flight and finished preview requests, keyed by everything that affects
+  // the result. Lets us start the next chapter's preview in the background
+  // while the reader is still on the current one.
+  // 预览请求缓存：阅读当前章时在后台提前生成下一章。
+  const preloadCacheRef = useRef(
+    new Map<string, Promise<ReadingPreloadViewModel>>()
+  );
+
   const selectedChapter = useMemo(
     () => book?.chapters.find((chapter) => chapter.id === selectedChapterId) ?? null,
     [book, selectedChapterId]
@@ -2248,6 +2256,7 @@ export default function QuietReader() {
   };
 
   const handleBook = (nextBook: ParsedBook | null) => {
+    preloadCacheRef.current.clear();
     setBook(nextBook);
     setSelectedChapterId("");
     setPreload(null);
@@ -2291,6 +2300,29 @@ export default function QuietReader() {
       detail: chapter.title,
     });
 
+    const nextPreload = await fetchChapterPreload(chapter);
+    setLastApiStatus({
+      label: "preloadChapter",
+      state: "success",
+      detail: `${nextPreload.previewCards.vocabulary.length} vocab · ${nextPreload.previewCards.context.length} context`,
+    });
+
+    return nextPreload;
+  };
+
+  /**
+   * Request (or reuse) the preview for a chapter without touching UI status.
+   * Failed requests are dropped from the cache so a later click retries.
+   */
+  const fetchChapterPreload = (
+    chapter: ParsedChapter
+  ): Promise<ReadingPreloadViewModel> => {
+    if (!book) {
+      return Promise.reject(
+        new Error("Upload a book before generating a reading preview.")
+      );
+    }
+
     const payload: ReadingPreloadRequest = {
       userInput: {
         testScore: readingLevel,
@@ -2312,24 +2344,66 @@ export default function QuietReader() {
       },
     };
 
-    const loaded = await loadOrGeneratePreview(payload, {
-      provider: selectedProvider,
-      deepseekApiKey: deepseekKey?.apiKey,
-      bookId: shelfBookId,
-    });
-    const nextPreload = loaded.preview;
-    wordStatusRef.current.set(chapter.index, loaded.wordStatus);
-    if (shelfBookId) {
-      setSavedChapters((prev) => new Set(prev).add(chapter.index));
+    const deepseekApiKey =
+      selectedProvider === "deepseek" ? deepseekKey?.apiKey : undefined;
+    // In-memory only; the key is part of the cache key so switching keys retries.
+    const cacheKey = JSON.stringify([
+      selectedProvider,
+      deepseekApiKey ?? "",
+      shelfBookId ?? "",
+      payload,
+    ]);
+    const cache = preloadCacheRef.current;
+    const existing = cache.get(cacheKey);
+    if (existing) {
+      return existing;
     }
-    setLastApiStatus({
-      label: "preloadChapter",
-      state: "success",
-      detail: `${nextPreload.previewCards.vocabulary.length} vocab · ${nextPreload.previewCards.context.length} context`,
-    });
 
-    return nextPreload;
+    // Shelf books reopen a saved preview (no LLM call) when one matches;
+    // otherwise the backend generates and saves it.
+    const request = loadOrGeneratePreview(payload, {
+      provider: selectedProvider,
+      deepseekApiKey,
+      bookId: shelfBookId,
+    }).then((loaded) => {
+      if (!wordStatusRef.current.has(chapter.index) || !loaded.fromSaved) {
+        wordStatusRef.current.set(chapter.index, loaded.wordStatus);
+      }
+      if (shelfBookId) {
+        setSavedChapters((prev) => new Set(prev).add(chapter.index));
+      }
+      return loaded.preview;
+    });
+    cache.set(cacheKey, request);
+    request.catch(() => {
+      if (cache.get(cacheKey) === request) {
+        cache.delete(cacheKey);
+      }
+    });
+    return request;
   };
+
+  // Once a chapter is open (preview or reader screen), quietly start
+  // generating the next chapter's preview so "next chapter" opens fast.
+  // 打开某章后，在后台悄悄生成下一章的预览。
+  const nextChapter = useMemo(() => {
+    if (!book || !readerChapter) return null;
+    // Same rule as the reader's "Next chapter" button (skips cover, TOC, etc.).
+    const usable = book.chapters.filter(isUsableChapter);
+    const position = usable.findIndex((c) => c.id === readerChapter.id);
+    return position >= 0 ? usable[position + 1] ?? null : null;
+  }, [book, readerChapter]);
+
+  useEffect(() => {
+    if (!nextChapter || (screen !== "preload" && screen !== "reader")) {
+      return;
+    }
+    fetchChapterPreload(nextChapter).catch(() => {
+      // Ignore: the real click will retry and show the error.
+    });
+    // fetchChapterPreload reads the latest settings; re-run only when the
+    // target chapter or the settings that change the request change.
+  }, [nextChapter, screen, selectedProvider, deepseekKey, shelfBookId, readingLevel, readingDiff, prevSummary]);
 
   const handleReaderChapterSwitch = (chapter: ParsedChapter) => {
     void (async () => {
