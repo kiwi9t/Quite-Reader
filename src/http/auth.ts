@@ -1,6 +1,7 @@
 import type * as http from "node:http";
 import {
   createRemoteJWKSet,
+  decodeProtectedHeader,
   jwtVerify,
   type JWTPayload,
   type JWTVerifyGetKey,
@@ -8,6 +9,7 @@ import {
 
 import { getEnv } from "../config/env";
 import { ApiError } from "./apiError";
+import { logEvent } from "./logger";
 
 /**
  * Supabase Auth access-token verification.
@@ -65,7 +67,11 @@ export async function getAuthUser(
   let payload: JWTPayload;
   try {
     payload = await verifyToken(match[1], supabaseUrl);
-  } catch {
+  } catch (error) {
+    // Log why (never the token) so a misconfiguration shows up in the logs.
+    logEvent("warn", "auth_token_rejected", {
+      reason: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+    });
     throw new ApiError(
       401,
       "UNAUTHORIZED",
@@ -99,8 +105,15 @@ async function verifyToken(token: string, supabaseUrl: string): Promise<JWTPaylo
     audience: "authenticated",
   };
 
+  // Pick the method from the token itself: legacy projects sign with HS256
+  // (shared secret), current ones with ES256/RS256 (JWKS). A leftover
+  // SUPABASE_JWT_SECRET therefore never breaks asymmetric tokens.
+  const { alg } = decodeProtectedHeader(token);
   const secret = getEnv("SUPABASE_JWT_SECRET");
-  if (secret) {
+  if (alg === "HS256") {
+    if (!secret) {
+      throw new Error("HS256 token but SUPABASE_JWT_SECRET is not set");
+    }
     const { payload } = await jwtVerify(
       token,
       new TextEncoder().encode(secret),
@@ -112,6 +125,9 @@ async function verifyToken(token: string, supabaseUrl: string): Promise<JWTPaylo
   jwks ??= createRemoteJWKSet(
     new URL(`${supabaseUrl}/auth/v1/.well-known/jwks.json`)
   );
-  const { payload } = await jwtVerify(token, jwks, options);
+  const { payload } = await jwtVerify(token, jwks, {
+    ...options,
+    algorithms: ["ES256", "RS256", "EdDSA"],
+  });
   return payload;
 }
