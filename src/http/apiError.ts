@@ -79,7 +79,7 @@ export function toApiError(error: unknown): ApiError {
 
   if (
     error instanceof Error &&
-    /^(Gemini|DeepSeek|OpenAI) request failed/.test(error.message)
+    /^(Gemini|DeepSeek|OpenAI|Lumen) request failed/.test(error.message)
   ) {
     // Extract HTTP status code and reason from the error message so the
     // frontend and server logs have actionable detail.
@@ -92,7 +92,7 @@ export function toApiError(error: unknown): ApiError {
     const safeDetail = error.message
       .replace(/Bearer\s+[A-Za-z0-9._-]+/g, "Bearer [REDACTED]")
       .replace(/key=([A-Za-z0-9._-]+)/gi, "key=[REDACTED]")
-      .replace(/sk-[A-Za-z0-9]{6,}/g, "sk-[REDACTED]")
+      .replace(/sk[-_][A-Za-z0-9_-]{6,}/g, "sk-[REDACTED]")
       .slice(0, 300);
 
     if (httpStatus === 429) {

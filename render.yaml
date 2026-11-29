@@ -16,7 +16,11 @@ services:
       - key: ALLOWED_ORIGIN
         value: https://quite-reader.vercel.app,https://quite-reader-*.vercel.app
       - key: LLM_PROVIDER
-        value: deepseek
+        value: lumen
+      - key: LUMEN_API_KEY
+        sync: false # sk_… key from https://lumen.computes.illinois.edu (Profile)
+      - key: LUMEN_MODEL
+        value: deepseek-v4-flash
       - key: DEEPSEEK_API_KEY
         sync: false
       - key: DEEPSEEK_MODEL

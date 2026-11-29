@@ -194,7 +194,7 @@ function pickProvider(chosen: string | undefined, providers: ProviderState, key:
     providers.available?.includes(name) || (providers.userKey.includes(name) && name === "deepseek" && !!key);
   if (chosen && (providers.available === null || usable(chosen))) return chosen;
   if (providers.serverDefault && usable(providers.serverDefault)) return providers.serverDefault;
-  for (const name of ["deepseek", "gemini", "openai", "mock"]) if (usable(name)) return name;
+  for (const name of ["lumen", "deepseek", "gemini", "openai", "mock"]) if (usable(name)) return name;
   return chosen ?? "deepseek";
 }
 

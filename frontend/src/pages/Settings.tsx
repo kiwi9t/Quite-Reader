@@ -17,6 +17,7 @@ const GOALS: ReadingGoal[] = ["fun", "exam", "vocabulary", "work"];
 const EXPLAIN: ExplanationLanguage[] = ["en", "es", "zh"];
 const PROVIDER_NAMES: Record<string, string> = {
   deepseek: "DeepSeek",
+  lumen: "Lumen (Illinois)",
   gemini: "Gemini",
   openai: "OpenAI",
   mock: "Demo (no AI)",

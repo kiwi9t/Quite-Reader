@@ -107,7 +107,7 @@ Return one strictly valid JSON object only. Do not add Markdown, prose, comments
 function isProviderError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return (
-    /^(Gemini|DeepSeek|OpenAI) request failed/.test(error.message) ||
+    /^(Gemini|DeepSeek|OpenAI|Lumen) request failed/.test(error.message) ||
     error.name === "LLMTimeoutError" ||
     error.name === "LLMBudgetError"
   );
