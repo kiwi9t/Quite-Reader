@@ -4,6 +4,7 @@ import type { ReadingAsstState, NonSpoilerContextResult } from "../state";
 import type { MinimalLLMClient } from "../llm/types";
 import { invokeWithStructuredOutput } from "../llm/structuredOutput";
 import { NonSpoilerContextResultSchema } from "../schemas/readingSchemas";
+import { outputLanguageInstruction } from "./outputLanguage";
 
 /**
  * System instruction for Non-Spoiler Context Agent.
@@ -54,7 +55,7 @@ Timeline Isolation Rules:
 
 9. Do not provide a full plot summary. Provide background knowledge only.
 
-10. Keep the Chinese guide concise and useful for reading the current chapter.
+10. Keep the guide concise and useful for reading the current chapter.
 
 Allowed background categories:
 - historical_geographical: real-world history, geography, time period, social setting
@@ -69,8 +70,8 @@ Output requirements:
 - Return strictly valid JSON only.
 - Do not wrap the JSON in Markdown.
 - Do not add comments.
-- Write explanations in Chinese.
-- Keep nonSpoilerGuideZh within 300 Chinese characters. Aim for 2-4 concise sentences.
+- Write explanations in the output language named in the user message.
+- Keep nonSpoilerGuideZh within 300 Chinese characters, or 120 words in English or Spanish. Aim for 2-4 concise sentences.
 - Prefer 3-5 contextItems. Keep each explanationZh and whyUsefulNow to one or two short sentences.
 - Keep timelineBoundaryNote to one short sentence.
 
@@ -138,7 +139,8 @@ Current chapter content:
 ${state.chapterInput.content}
 
 Task:
-Provide concise Chinese background knowledge that helps the user understand this chapter.
+Provide concise background knowledge that helps the user understand this chapter.
+${outputLanguageInstruction(state.explanationLanguage)}
 Do not summarize future plot.
 Do not foreshadow.
 Do not mention later events.
@@ -224,7 +226,25 @@ export function detectSpoilerRisk(text: string): string[] {
     "背叛主角",
   ];
 
+  // ── Spanish: phrases that point at later plot ─────────────────────────────
+  const spanishPhrases = [
+    "más adelante descubr",
+    "más adelante se revela",
+    "luego se revela",
+    "finalmente muere",
+    "identidad secreta",
+    "verdadera identidad",
+    "la verdadera razón",
+    "presagia",
+    "en capítulos posteriores",
+    "el lector descubrirá",
+  ];
+
   const matched: string[] = [];
+
+  for (const phrase of spanishPhrases) {
+    if (lower.includes(phrase)) matched.push(phrase);
+  }
 
   for (const phrase of englishPhrases) {
     if (lower.includes(phrase)) matched.push(phrase);

@@ -4,6 +4,7 @@ import type { ReadingAsstState, ChapterAnalysisResult } from "../state";
 import type { MinimalLLMClient } from "../llm/types";
 import { invokeWithStructuredOutput } from "../llm/structuredOutput";
 import { ChapterAnalysisResultSchema } from "../schemas/readingSchemas";
+import { outputLanguageInstruction } from "./outputLanguage";
 
 /**
  * System instruction for Parser & Content Analyzer Agent.
@@ -64,6 +65,7 @@ Selection rules:
 
 7. Explain each selected word in context, not as a dictionary definition.
    Keep meaningInContextZh and whyItMatters to one short sentence each.
+   Write both in the output language named in the user message.
 
 8. Keep the output compact. Prefer 5-12 core obstacle words for a normal chapter excerpt.
 
@@ -119,6 +121,8 @@ ${state.chapterInput.content}
 
 Task:
 Select only the core obstacle words that are likely to block this user's understanding.
+
+${outputLanguageInstruction(state.explanationLanguage)}
 
 Return JSON only.
 `;

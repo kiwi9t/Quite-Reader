@@ -1,12 +1,17 @@
 // src/presenters/readingPreloadPresenter.ts
 
-import type { ReadingAsstState } from "../state";
+import type { ExplanationLanguage, ReadingAsstState } from "../state";
 
 /**
  * Frontend-friendly view model for the reading preload screen.
  * 面向前端阅读预加载页面的视图模型。
  */
 export interface ReadingPreloadViewModel {
+  /**
+   * Language the explanations are written in. 释义语言。
+   */
+  explanationLanguage: ExplanationLanguage;
+
   /**
    * Chapter header section shown at the top of the reading screen.
    * 阅读页面顶部展示的章节头部信息。
@@ -183,6 +188,7 @@ export function presentReadingPreload(
 
   // ── assemble ──────────────────────────────────────────────────
   const viewModel: ReadingPreloadViewModel = {
+    explanationLanguage: state.explanationLanguage,
     chapterHeader: {
       title: chapterInput.title,
       progressLabel,

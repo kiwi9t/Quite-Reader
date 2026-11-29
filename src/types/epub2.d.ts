@@ -85,6 +85,12 @@ declare module "epub2" {
      * 通过 spine 条目 id 获取章节的 HTML 内容。
      */
     getChapterAsync(id: string): Promise<string>;
+
+    /** Manifest entries by id (href, media-type, properties). 清单条目。 */
+    manifest: Record<string, { id?: string; href?: string; "media-type"?: string; properties?: string; [key: string]: unknown }>;
+
+    /** Read an image from the archive by manifest id. 按清单 id 读取图片。 */
+    getImage(id: string, callback: (error: Error | null, data?: Buffer, mimeType?: string) => void): void;
   }
 
   export = EPub;

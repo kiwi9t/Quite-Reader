@@ -28,7 +28,7 @@ import EPub from "epub2";
 
 import { extractFirstHeading, htmlToText } from "./htmlToText";
 import { normalizeChapter } from "./normalizeChapter";
-import type { ParsedBook, ParsedChapter } from "./types";
+import type { BookCover, ParsedBook, ParsedChapter } from "./types";
 
 /**
  * Minimum character count for a chapter body to be included.
@@ -36,6 +36,9 @@ import type { ParsedBook, ParsedChapter } from "./types";
  * 章节正文需要包含的最小字符数。过滤掉几乎为空的导航页或封面页。
  */
 const MIN_CHAPTER_CHARS = 100;
+
+/** Covers larger than this are skipped to keep the database small. 封面大小上限。 */
+const MAX_COVER_BYTES = 2 * 1024 * 1024;
 
 /**
  * Parse an EPUB buffer into a ParsedBook.
@@ -124,6 +127,8 @@ async function parseEpubFromFile(
     );
   }
 
+  const cover = await readCover(epub);
+
   return {
     title: bookTitle,
     ...(bookAuthor ? { author: bookAuthor } : {}),
@@ -135,7 +140,71 @@ async function parseEpubFromFile(
       description: epub.metadata.description || undefined,
       publisher: epub.metadata.publisher || undefined,
     },
+    ...(cover ? { cover } : {}),
   };
+}
+
+/**
+ * Find the cover image: the EPUB 2 <meta name="cover"> id, then an EPUB 3
+ * "cover-image" manifest item, then any image whose id or href says "cover".
+ * A missing or unreadable cover is not an error.
+ *
+ * 查找封面：先看 EPUB 2 的 cover 元数据，再看 EPUB 3 的 cover-image，
+ * 最后找 id 或路径里带 cover 的图片。找不到封面不算错误。
+ */
+async function readCover(epub: EPub): Promise<BookCover | undefined> {
+  const manifest = epub.manifest ?? {};
+  const isImage = (id: string) =>
+    String(manifest[id]?.["media-type"] ?? "").startsWith("image/");
+
+  const metaCover = typeof epub.metadata.cover === "string" ? epub.metadata.cover : "";
+  const candidates = [
+    metaCover,
+    ...Object.keys(manifest).filter((id) =>
+      String(manifest[id]?.properties ?? "").split(/\s+/).includes("cover-image")
+    ),
+    ...Object.keys(manifest).filter((id) =>
+      /cover/i.test(`${id} ${manifest[id]?.href ?? ""}`)
+    ),
+  ].filter((id, i, all) => id && all.indexOf(id) === i && isImage(id));
+
+  for (const id of candidates) {
+    const image = await new Promise<BookCover | undefined>((resolve) => {
+      try {
+        epub.getImage(id, (error, data, mimeType) => {
+          if (error || !data || !mimeType?.startsWith("image/")) return resolve(undefined);
+          resolve({ data, mimeType });
+        });
+      } catch {
+        resolve(undefined);
+      }
+    });
+    if (image && image.data.length > 0 && image.data.length <= MAX_COVER_BYTES) {
+      return image;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Read only the cover of an EPUB (used to fill in covers for books parsed
+ * before covers were stored).
+ * 只读取 EPUB 的封面（给存封面之前就解析过的书补封面）。
+ */
+export async function readEpubCover(buffer: Buffer): Promise<BookCover | undefined> {
+  const tmpPath = path.join(
+    os.tmpdir(),
+    `vocab-epub-cover-${Date.now()}-${Math.random().toString(36).slice(2)}.epub`
+  );
+  await fs.writeFile(tmpPath, buffer);
+  try {
+    return await readCover(await EPub.createAsync(tmpPath, "", ""));
+  } catch {
+    return undefined;
+  } finally {
+    await fs.unlink(tmpPath).catch(() => {});
+  }
 }
 
 /**

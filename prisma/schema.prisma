@@ -23,6 +23,8 @@ model Book {
   author      String?
   sourceType  String
   metadataJson String?
+  cover       Bytes?
+  coverMime   String?
   chapters    Chapter[]
   owners      UserBook[]
   createdAt   DateTime  @default(now())
@@ -110,6 +112,8 @@ model UserReadingProgress {
   userId              String
   bookId              String
   currentChapterIndex Int?
+  /// How far into the current chapter the reader scrolled, 0 to 1.
+  chapterProgress     Float?
   safePreviousSummary String?
   updatedAt           DateTime @updatedAt
 

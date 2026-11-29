@@ -45,8 +45,12 @@ export const ReadingProgressSchema = z
   })
   .strict();
 
+export const ExplanationLanguageSchema = z.enum(["zh", "en", "es"]);
+
 export const ReadingPreloadInputSchema = z
   .object({
+    /** Optional; older clients leave it out and get Chinese explanations. */
+    explanationLanguage: ExplanationLanguageSchema.optional(),
     userInput: UserInputSchema,
     chapterInput: ChapterInputSchema,
     readingProgress: ReadingProgressSchema,

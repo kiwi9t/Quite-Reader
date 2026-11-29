@@ -4,6 +4,7 @@ import * as http from "node:http";
 
 import { getEnv } from "./config/env";
 import { parseBook } from "./ingestion/parseBook";
+import { readEpubCover } from "./ingestion/parseEpub";
 import { ApiError, toApiError } from "./http/apiError";
 import { readBodyWithLimit, readJsonBodyWithLimit } from "./http/body";
 import { logEvent } from "./http/logger";
@@ -21,7 +22,9 @@ import {
 } from "./llm/createLLMClient";
 import { withTimeout } from "./llm/guardedLLM";
 import {
+  bookHasCover,
   findCachedParsedBook,
+  saveBookCover,
   getCacheStats,
   getBookContentHash,
   saveParsedBookCache,
@@ -41,6 +44,7 @@ import { resolveAllowedOrigin } from "./http/cors";
 import { getAuthUser, isAuthConfigured, requireAuthUser } from "./http/auth";
 import {
   addBookToShelf,
+  getShelfBookCover,
   isBookOnShelf,
   listShelf,
   MAX_SHELF_BOOKS,
@@ -74,6 +78,11 @@ const MAX_JSON_BODY_BYTES = readPositiveIntEnv("MAX_JSON_BODY_BYTES", 256_000);
 const MAX_UPLOAD_BYTES = readPositiveIntEnv(
   "MAX_UPLOAD_BYTES",
   20 * 1024 * 1024
+);
+/** Signed-out readers can try one small book; signing in lifts the limit. */
+const MAX_GUEST_UPLOAD_BYTES = Math.min(
+  readPositiveIntEnv("MAX_GUEST_UPLOAD_BYTES", 5 * 1024 * 1024),
+  MAX_UPLOAD_BYTES
 );
 
 /**
@@ -355,6 +364,7 @@ const server = http.createServer(async (req, res) => {
           data: {
             maxJsonBodyBytes: MAX_JSON_BODY_BYTES,
             maxUploadBytes: MAX_UPLOAD_BYTES,
+            maxGuestUploadBytes: MAX_GUEST_UPLOAD_BYTES,
             maxChapterContentChars: MAX_CHAPTER_CONTENT_CHARS,
             maxSafePreviousSummaryChars: MAX_SAFE_PREVIOUS_SUMMARY_CHARS,
             rateLimit: {
@@ -471,7 +481,10 @@ const server = http.createServer(async (req, res) => {
       // Signed-in readers get the book added to their shelf. Check the token
       // before reading the body so an expired sign-in fails fast.
       const user = await getAuthUser(req);
-      const buffer = await readBodyWithLimit(req, MAX_UPLOAD_BYTES);
+      const buffer = await readBodyWithLimit(
+        req,
+        user ? MAX_UPLOAD_BYTES : MAX_GUEST_UPLOAD_BYTES
+      );
 
       if (buffer.length === 0) {
         throw new ApiError(400, "BAD_REQUEST", "Request body is empty.");
@@ -479,15 +492,23 @@ const server = http.createServer(async (req, res) => {
 
       const contentHash = getBookContentHash(buffer);
       const cachedBook = await findCachedParsedBook(contentHash);
-      const book = cachedBook ?? (await parseBook(buffer, filename));
+      const parsed = cachedBook ?? (await parseBook(buffer, filename));
 
       if (!cachedBook) {
         await saveParsedBookCache({
           contentHash,
           filename,
-          book,
+          book: parsed,
         });
+      } else if (parsed.sourceType === "epub" && !(await bookHasCover(contentHash))) {
+        // Parsed before covers were stored: pick the cover up on re-upload.
+        // 存封面功能上线前解析的书，重新上传时补上封面。
+        const cover = await readEpubCover(buffer);
+        if (cover) await saveBookCover(contentHash, cover);
       }
+
+      // The cover is served by its own route, never inside the JSON.
+      const { cover: _cover, ...book } = parsed;
 
       const shelf = user
         ? await addBookToShelf({ userId: user.userId, contentHash, filename })
@@ -527,6 +548,24 @@ const server = http.createServer(async (req, res) => {
         },
         { "X-Request-Id": context.requestId }
       );
+      return;
+    }
+
+    const coverMatch = /^\/api\/me\/books\/([A-Za-z0-9_-]{1,64})\/cover$/.exec(pathname);
+    if (coverMatch && req.method === "GET") {
+      const user = await requireAuthUser(req);
+      const cover = await getShelfBookCover(user.userId, coverMatch[1]);
+      if (!cover) {
+        throw new ApiError(404, "NOT_FOUND", "This book has no cover.");
+      }
+      res.writeHead(200, {
+        "Content-Type": cover.mimeType,
+        "Content-Length": cover.data.length,
+        "Cache-Control": "private, max-age=86400",
+        "X-Content-Type-Options": "nosniff",
+        "X-Request-Id": context.requestId,
+      });
+      res.end(cover.data);
       return;
     }
 

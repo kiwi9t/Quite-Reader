@@ -9,8 +9,21 @@ import { prisma } from "./prisma";
 export const UserSettingsSchema = z.object({
   readingLevel: z.string().trim().max(200).optional(),
   readingDifficulties: z.string().max(2000).optional(),
-  lang: z.enum(["zh", "en"]).optional(),
+  /** Interface language. */
+  lang: z.enum(["zh", "en", "es"]).optional(),
   provider: z.string().trim().max(40).optional(),
+  /** Reader profile, collected on the welcome screens. */
+  nativeLanguage: z.enum(["zh", "es", "en", "other"]).optional(),
+  englishLevel: z.enum(["a2b1", "b2", "c1"]).optional(),
+  testScore: z.string().trim().max(80).optional(),
+  goals: z
+    .array(z.enum(["fun", "exam", "vocabulary", "work"]))
+    .max(4)
+    .optional(),
+  /** Language the vocabulary and background explanations are written in. */
+  explanationLanguage: z.enum(["zh", "en", "es"]).optional(),
+  /** ISO time the reader finished the welcome screens. */
+  onboardedAt: z.string().datetime().optional(),
 });
 
 export type UserSettings = z.infer<typeof UserSettingsSchema>;
