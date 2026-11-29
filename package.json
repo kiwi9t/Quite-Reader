@@ -1,8 +1,8 @@
 {
-  "name": "vocab-reader-agent",
+  "name": "quiet-reader-api",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "description": "API for Quiet Reader, a spoiler-free pre-reading companion for English learners",
   "scripts": {
     "db:generate": "prisma generate",
     "db:init": "tsx src/persistence/initDb.ts",
@@ -13,8 +13,6 @@
     "start:prod": "node dist/persistence/initDb.cjs && node dist/server.cjs",
     "typecheck": "tsc --noEmit"
   },
-  "keywords": [],
-  "author": "",
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
