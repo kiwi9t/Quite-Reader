@@ -155,6 +155,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS "ReadingProgressRecord_readingProgressHash_key
 ALTER TABLE "Book" ADD COLUMN IF NOT EXISTS "cover" BYTEA;
 ALTER TABLE "Book" ADD COLUMN IF NOT EXISTS "coverMime" TEXT;
 ALTER TABLE "UserReadingProgress" ADD COLUMN IF NOT EXISTS "chapterProgress" DOUBLE PRECISION;
+ALTER TABLE "UserChapterState" ADD COLUMN IF NOT EXISTS "previewsJson" TEXT;
 
 -- Row Level Security with no policies: Supabase's anon/authenticated API keys
 -- cannot read or write these tables. The backend connects as the table owner

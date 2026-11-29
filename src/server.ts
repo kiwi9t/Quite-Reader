@@ -464,6 +464,41 @@ const server = http.createServer(async (req, res) => {
     }
 
     /**
+     * GET /api/book/by-hash/:sha256?filename=<name>
+     *
+     * Lets the app skip uploading and parsing a file the server already has.
+     * The browser hashes the file first; a known hash returns the parsed book
+     * (and puts it on a signed-in reader's shelf), an unknown one returns null.
+     *
+     * 浏览器先算文件哈希；已解析过的书直接返回，不再上传和解析。
+     */
+    const byHash = pathname.match(/^\/api\/book\/by-hash\/([0-9a-f]{64})$/);
+    if (req.method === "GET" && byHash) {
+      const { params } = parseUrl(req.url ?? "/");
+      const filename = UploadFilenameSchema.parse(params.get("filename") ?? "upload.bin");
+      const contentHash = byHash[1];
+      const cachedBook = await findCachedParsedBook(contentHash);
+      // An EPUB parsed before covers were stored still needs one upload to pick its cover up.
+      if (!cachedBook || (cachedBook.sourceType === "epub" && !(await bookHasCover(contentHash)))) {
+        sendJson(res, 200, { ok: true, data: null }, { "X-Request-Id": context.requestId });
+        return;
+      }
+      const user = await getAuthUser(req);
+      const shelf = user ? await addBookToShelf({ userId: user.userId, contentHash, filename }) : null;
+      const { cover: _cover, ...book } = cachedBook;
+      sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          data: shelf ? { ...book, libraryBookId: shelf.bookId, shelfFull: shelf.shelfFull } : book,
+        },
+        { "X-Request-Id": context.requestId }
+      );
+      return;
+    }
+
+    /**
      * POST /api/book/upload?filename=<name>
      *
      * Accepts a raw binary file body and returns the parsed book structure
@@ -637,7 +672,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (chapterIndex !== null && !isWords && req.method === "GET") {
-        sendJson(res, 200, { ok: true, data: await getChapterState(user.userId, bookId, chapterIndex) }, { "X-Request-Id": context.requestId });
+        sendJson(res, 200, { ok: true, data: await getChapterState(user.userId, bookId, chapterIndex, parseUrl(req.url ?? "/").params.get("lang") ?? undefined) }, { "X-Request-Id": context.requestId });
         return;
       }
 

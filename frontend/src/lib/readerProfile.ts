@@ -1,4 +1,4 @@
-import type { ExplanationLanguage, UserSettings } from "../api/me";
+import type { ExplanationLanguage, UiLanguage, UserSettings } from "../api/me";
 import type { UserInput } from "../types/readingPreload";
 
 const LEVEL_FOR_MODEL: Record<string, string> = {
@@ -47,15 +47,18 @@ export function levelShort(settings: UserSettings): string {
   return settings.readingLevel || "B2";
 }
 
-/** Explanation language: the reader's choice, else their native language, else simple English. */
-export function explanationLanguageOf(settings: UserSettings): ExplanationLanguage {
-  if (settings.explanationLanguage) return settings.explanationLanguage;
-  if (settings.nativeLanguage === "zh" || settings.nativeLanguage === "es") return settings.nativeLanguage;
-  return "en";
+/**
+ * Explanations follow the language picked in the top bar: English means
+ * simple English-English, Español means Spanish, 中文 means Chinese.
+ * 讲解语言就是顶部选的语言。
+ */
+export function explanationLanguageOf(lang: UiLanguage): ExplanationLanguage {
+  return lang;
 }
 
-export function needsOnboarding(settings: UserSettings): boolean {
-  return !settings.onboardedAt;
+/** Only guests are asked the welcome questions; signed-in readers go straight in. */
+export function needsOnboarding(settings: UserSettings, isGuest: boolean): boolean {
+  return isGuest && !settings.onboardedAt;
 }
 
 /** Minutes for a number of words at a learner's pace (about 150 words a minute). */

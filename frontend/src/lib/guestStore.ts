@@ -21,7 +21,7 @@ export interface GuestProgress {
 export interface GuestChapter {
   preview: ReadingPreloadViewModel;
   wordStatus: Record<string, WordStatus>;
-  /** userInput the preview was made for; a profile change prepares it again. */
+  /** Explanation language of the preview. */
   readerKey: string;
 }
 
@@ -79,21 +79,30 @@ export const guestStore = {
     await put("progress", { ...current, ...patch });
   },
 
-  getChapter: (index: number) => get<GuestChapter>(`chapter:${index}`),
+  /**
+   * The chapter prepared in this explanation language. Previews are kept per
+   * language, so switching back never prepares the chapter again. Word marks
+   * are shared across languages. 每种讲解语言各存一份，生词标记共用。
+   */
+  async getChapter(index: number, lang: string): Promise<GuestChapter | null> {
+    const chapter = (await get<GuestChapter>(`chapter:${index}:${lang}`)) ?? (await get<GuestChapter>(`chapter:${index}`));
+    if (!chapter || (chapter.preview.explanationLanguage ?? "zh") !== lang) return null;
+    const words = await get<Record<string, WordStatus>>(`words:${index}`);
+    return { ...chapter, wordStatus: words ?? chapter.wordStatus ?? {} };
+  },
 
-  async setChapter(index: number, value: GuestChapter): Promise<void> {
-    await put(`chapter:${index}`, value);
+  async setChapter(index: number, lang: string, value: GuestChapter): Promise<void> {
+    await put(`chapter:${index}:${lang}`, value);
   },
 
   async setWords(index: number, wordStatus: Record<string, WordStatus>): Promise<void> {
-    const chapter = await guestStore.getChapter(index);
-    if (chapter) await put(`chapter:${index}`, { ...chapter, wordStatus });
+    await put(`words:${index}`, wordStatus);
   },
 
-  async preparedChapters(book: ParsedBook): Promise<Set<number>> {
+  async preparedChapters(book: ParsedBook, lang: string): Promise<Set<number>> {
     const ready = new Set<number>();
     for (const chapter of book.chapters) {
-      if (await get(`chapter:${chapter.index}`)) ready.add(chapter.index);
+      if (await guestStore.getChapter(chapter.index, lang)) ready.add(chapter.index);
     }
     return ready;
   },

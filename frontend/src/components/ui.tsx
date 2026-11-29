@@ -128,9 +128,7 @@ export function TopBar({ children }: { children?: ReactNode }) {
         </Link>
         <div className={styles.topActions}>
           {children}
-          <span className={styles.hideNarrow}>
-            <LanguageSelect id="topbar-language" />
-          </span>
+          <LanguageSelect id="topbar-language" />
           <ThemeToggle />
           <Link to="/settings" className={styles.iconButton} aria-label={t.common.settings} title={t.common.settings}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">

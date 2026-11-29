@@ -129,6 +129,8 @@ model UserChapterState {
   chapterIndex   Int
   userInputJson  String?
   previewJson    String?
+  /// Prepared previews by explanation language: {"en": ..., "zh": ...}
+  previewsJson   String?
   wordStatusJson String?
   updatedAt      DateTime @updatedAt
 

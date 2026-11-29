@@ -84,7 +84,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     let active = true;
     getMe()
-      .then((me) => active && setAccountSettings(me.settings))
+      .then(async (me) => {
+        // Answers given as a guest carry over to a new account once, so the
+        // reader is never asked twice. 访客时填的资料，登录后自动带到账号里。
+        const guest = readLocal<UserSettings>(GUEST_SETTINGS_KEY);
+        if (!me.settings.onboardedAt && guest?.onboardedAt) {
+          const { provider: _provider, ...profile } = guest;
+          const saved = await updateMySettings(profile).catch(() => null);
+          if (active) setAccountSettings(saved?.settings ?? { ...me.settings, ...profile });
+          return;
+        }
+        if (active) setAccountSettings(me.settings);
+      })
       .catch(() => active && setAccountSettings({}));
     return () => {
       active = false;
@@ -140,9 +151,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (next: UiLanguage) => {
       setLocalLang(next);
       writeLocal(UI_LANG_KEY, next);
-      if (settings.lang !== undefined || !isGuest) void updateSettings({ lang: next }).catch(() => {});
+      // The top-bar language is also the explanation language.
+      void updateSettings({ lang: next, explanationLanguage: next }).catch(() => {});
     },
-    [isGuest, settings.lang, updateSettings]
+    [updateSettings]
   );
 
   const setTheme = useCallback((next: Theme) => {

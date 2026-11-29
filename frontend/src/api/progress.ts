@@ -35,8 +35,9 @@ export function updateBookProgress(
   });
 }
 
-export function getChapterState(bookId: string, chapterIndex: number): Promise<ChapterState> {
-  return requestJson<ChapterState>(`${base(bookId)}/chapters/${chapterIndex}`);
+export function getChapterState(bookId: string, chapterIndex: number, lang?: string): Promise<ChapterState> {
+  const query = lang ? `?lang=${encodeURIComponent(lang)}` : "";
+  return requestJson<ChapterState>(`${base(bookId)}/chapters/${chapterIndex}${query}`);
 }
 
 export function saveWordStatus(
