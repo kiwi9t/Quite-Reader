@@ -9,6 +9,7 @@ const TABLES = [
   "ChapterAnalysisCache",
   "NonSpoilerContextCache",
   "ReadingProgressRecord",
+  "UserSettings",
 ] as const;
 
 const SCHEMA_SQL = `
@@ -76,6 +77,15 @@ CREATE TABLE IF NOT EXISTS "ReadingProgressRecord" (
   "currentChapterTitle" TEXT NOT NULL,
   "safePreviousSummary" TEXT,
   "progressJson" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL
+);
+
+-- Per-user settings; "userId" is the Supabase Auth user id.
+CREATE TABLE IF NOT EXISTS "UserSettings" (
+  "userId" TEXT NOT NULL PRIMARY KEY,
+  "email" TEXT,
+  "settingsJson" TEXT NOT NULL,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL
 );

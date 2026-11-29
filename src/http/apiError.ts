@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export type ApiErrorCode =
+  | "AUTH_NOT_CONFIGURED"
   | "BAD_REQUEST"
   | "BODY_TOO_LARGE"
   | "INTERNAL_ERROR"
@@ -12,6 +13,7 @@ export type ApiErrorCode =
   | "LLM_TIMEOUT"
   | "NOT_FOUND"
   | "RATE_LIMITED"
+  | "UNAUTHORIZED"
   | "VALIDATION_ERROR";
 
 export class ApiError extends Error {
