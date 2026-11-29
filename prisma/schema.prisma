@@ -103,3 +103,30 @@ model UserBook {
   @@unique([userId, bookId])
   @@index([userId, lastOpenedAt])
 }
+
+// Where a signed-in reader is in one book on their shelf.
+model UserReadingProgress {
+  id                  String   @id @default(cuid())
+  userId              String
+  bookId              String
+  currentChapterIndex Int?
+  safePreviousSummary String?
+  updatedAt           DateTime @updatedAt
+
+  @@unique([userId, bookId])
+}
+
+// Per-chapter state for a signed-in reader: the preview they generated (so it
+// reopens without another LLM call) and their vocabulary marks.
+model UserChapterState {
+  id             String   @id @default(cuid())
+  userId         String
+  bookId         String
+  chapterIndex   Int
+  userInputJson  String?
+  previewJson    String?
+  wordStatusJson String?
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, bookId, chapterIndex])
+}

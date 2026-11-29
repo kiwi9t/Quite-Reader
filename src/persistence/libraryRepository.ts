@@ -58,6 +58,14 @@ export async function addBookToShelf(params: {
   return { bookId: book.id, shelfFull: false };
 }
 
+export async function isBookOnShelf(userId: string, bookId: string): Promise<boolean> {
+  const row = await prisma.userBook.findUnique({
+    where: { userId_bookId: { userId, bookId } },
+    select: { id: true },
+  });
+  return row !== null;
+}
+
 export async function countShelfBooks(userId: string): Promise<number> {
   return prisma.userBook.count({ where: { userId } });
 }

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getHealth } from "./api/health";
 import { getLimits } from "./api/limits";
-import { preloadChapter } from "./api/preloadChapter";
 import { getProviders, verifyDeepSeekKey } from "./api/providers";
 import {
   clearDeepSeekApiKey,
@@ -13,6 +12,8 @@ import {
 import { uploadBook } from "./api/uploadBook";
 import { getMe, updateMySettings } from "./api/me";
 import { listMyBooks, openMyBook, removeMyBook, type ShelfBook } from "./api/library";
+import { getBookProgress, saveWordStatus, updateBookProgress } from "./api/progress";
+import { loadOrGeneratePreview } from "./api/savedPreview";
 import { isAuthAvailable, signInWithEmail, signInWithGoogle, signOut } from "./auth/supabase";
 import { useAuth } from "./auth/useAuth";
 import { ApiClientError, type HealthResponse, type LimitsResponse } from "./types/api";
@@ -1496,8 +1497,11 @@ function SetupScreen({
   setPrevSummary,
   onGenerateChapter,
   userId,
+  savedChapters,
 }: {
   userId: string | null;
+  /** Chapter indexes with a saved preview (signed-in readers). */
+  savedChapters: Set<number>;
   lang: Lang;
   setLang: (lang: Lang) => void;
   onPreloadReady: (data: { preload: ReadingPreloadViewModel; chapter: ParsedChapter }) => void;
@@ -1739,7 +1743,7 @@ function SetupScreen({
                 onChange={setSelectedChapterId}
                 options={book.chapters.map((chapter) => ({
                   value: chapter.id,
-                  label: `${chapter.index}. ${chapter.title} · ${chapter.wordCount} words`,
+                  label: `${savedChapters.has(chapter.index) ? "✓ " : ""}${chapter.index}. ${chapter.title} · ${chapter.wordCount} words`,
                 }))}
                 placeholder={lang === "zh" ? "请选择章节…" : "Choose a chapter…"}
               />
@@ -1796,20 +1800,38 @@ function ChapterPreloadScreen({
   preload,
   onNext,
   onBack,
+  initialStatus,
+  onStatusChange,
 }: {
   lang: Lang;
   preload: ReadingPreloadViewModel;
   onNext: () => void;
   onBack: () => void;
+  /** Marks saved earlier for this preview (signed-in readers). */
+  initialStatus?: Record<string, WordStatus>;
+  onStatusChange?: (statusMap: Record<string, WordStatus>) => void;
 }) {
   const t = I18N[lang];
   const [statusMap, setStatusMap] = useState<Record<string, WordStatus>>(() =>
     Object.fromEntries(
-      preload.previewCards.vocabulary.map((item) => [item.id, defaultStatus(item.severity)])
+      preload.previewCards.vocabulary.map((item) => [
+        item.id,
+        initialStatus?.[item.id] ?? defaultStatus(item.severity),
+      ])
     )
   );
+  const changedRef = useRef(false);
+
+  useEffect(() => {
+    if (!changedRef.current || !onStatusChange) return;
+    const timer = window.setTimeout(() => onStatusChange(statusMap), 600);
+    return () => window.clearTimeout(timer);
+    // onStatusChange is recreated each render; saving follows statusMap only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusMap]);
 
   const handleStatus = (id: string, status: WordStatus) => {
+    changedRef.current = true;
     setStatusMap((prev) => ({ ...prev, [id]: status }));
   };
 
@@ -2092,6 +2114,61 @@ export default function QuietReader() {
     return () => window.clearTimeout(timer);
   }, [userId, settingsLoadedFor, readingLevel, readingDiff, lang]);
 
+  // Reading progress for a book on the signed-in reader's shelf: restore the
+  // last chapter and summary when it opens, then save changes as they happen.
+  // 书架上的书：打开时恢复上次读到的章节和前情摘要，之后自动保存。
+  const shelfBookId = userId ? book?.libraryBookId ?? null : null;
+  const [progressLoadedFor, setProgressLoadedFor] = useState<string | null>(null);
+  const [savedChapters, setSavedChapters] = useState<Set<number>>(new Set());
+  const wordStatusRef = useRef(new Map<number, Record<string, WordStatus>>());
+
+  useEffect(() => {
+    setProgressLoadedFor(null);
+    setSavedChapters(new Set());
+    wordStatusRef.current.clear();
+    if (!shelfBookId || !book) return;
+    let active = true;
+    void getBookProgress(shelfBookId)
+      .then((progress) => {
+        if (!active) return;
+        setSavedChapters(
+          new Set(progress.chapters.filter((item) => item.hasPreview).map((item) => item.chapterIndex))
+        );
+        const last = book.chapters.find((chapter) => chapter.index === progress.currentChapterIndex);
+        if (last) setSelectedChapterId(last.id);
+        if (progress.safePreviousSummary) setPrevSummary(progress.safePreviousSummary);
+        setProgressLoadedFor(shelfBookId);
+      })
+      .catch(() => {
+        // Progress stays local for this session.
+      });
+    return () => {
+      active = false;
+    };
+    // Re-run only when a different shelf book is opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shelfBookId]);
+
+  useEffect(() => {
+    if (!shelfBookId || progressLoadedFor !== shelfBookId || !readerChapter) return;
+    void updateBookProgress(shelfBookId, { currentChapterIndex: readerChapter.index }).catch(() => {});
+  }, [shelfBookId, progressLoadedFor, readerChapter]);
+
+  useEffect(() => {
+    if (!shelfBookId || progressLoadedFor !== shelfBookId) return;
+    const timer = window.setTimeout(() => {
+      void updateBookProgress(shelfBookId, { safePreviousSummary: prevSummary }).catch(() => {});
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [shelfBookId, progressLoadedFor, prevSummary]);
+
+  const handleWordStatusChange = (chapterIndex: number, statusMap: Record<string, WordStatus>) => {
+    wordStatusRef.current.set(chapterIndex, statusMap);
+    if (shelfBookId) {
+      void saveWordStatus(shelfBookId, chapterIndex, statusMap).catch(() => {});
+    }
+  };
+
   const selectedChapter = useMemo(
     () => book?.chapters.find((chapter) => chapter.id === selectedChapterId) ?? null,
     [book, selectedChapterId]
@@ -2235,10 +2312,16 @@ export default function QuietReader() {
       },
     };
 
-    const nextPreload = await preloadChapter(payload, {
+    const loaded = await loadOrGeneratePreview(payload, {
       provider: selectedProvider,
       deepseekApiKey: deepseekKey?.apiKey,
+      bookId: shelfBookId,
     });
+    const nextPreload = loaded.preview;
+    wordStatusRef.current.set(chapter.index, loaded.wordStatus);
+    if (shelfBookId) {
+      setSavedChapters((prev) => new Set(prev).add(chapter.index));
+    }
     setLastApiStatus({
       label: "preloadChapter",
       state: "success",
@@ -2312,6 +2395,7 @@ export default function QuietReader() {
         {screen === "setup" && (
           <SetupScreen
             userId={userId}
+            savedChapters={savedChapters}
             lang={lang}
             setLang={setLang}
             book={book}
@@ -2347,8 +2431,15 @@ export default function QuietReader() {
         {screen === "preload" &&
           (preload ? (
             <ChapterPreloadScreen
+              key={`${shelfBookId ?? "local"}:${readerChapter?.index ?? "none"}`}
               lang={lang}
               preload={preload}
+              initialStatus={readerChapter ? wordStatusRef.current.get(readerChapter.index) : undefined}
+              onStatusChange={
+                readerChapter
+                  ? (statusMap) => handleWordStatusChange(readerChapter.index, statusMap)
+                  : undefined
+              }
               onNext={() => setScreen("reader")}
               onBack={() => setScreen("setup")}
             />

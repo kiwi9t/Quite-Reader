@@ -39,11 +39,18 @@ type LegacyReadingPreloadOutput = {
 
 export async function preloadChapter(
   payload: ReadingPreloadRequest,
-  options: { cache?: boolean; provider?: string; deepseekApiKey?: string } = {}
+  options: {
+    cache?: boolean;
+    provider?: string;
+    deepseekApiKey?: string;
+    /** Shelf book id: the backend saves the preview to the reader's account. */
+    bookId?: string;
+  } = {}
 ): Promise<ReadingPreloadViewModel> {
   const qs = new URLSearchParams();
   if (options.cache === false) qs.set("cache", "false");
   if (options.provider) qs.set("provider", options.provider);
+  if (options.bookId) qs.set("bookId", options.bookId);
   const path = `/api/reading/preload${qs.toString() ? `?${qs.toString()}` : ""}`;
 
   devLog("preloadChapter start", {

@@ -249,6 +249,9 @@ npm --prefix frontend run preview   # Preview production build locally
 | `GET` | `/api/me/books` | The signed-in reader's bookshelf |
 | `GET` | `/api/me/books/:id` | Open a book from the shelf (chapters included) |
 | `DELETE` | `/api/me/books/:id` | Remove a book from the reader's shelf (the shared copy stays) |
+| `GET` / `PUT` | `/api/me/books/:id/progress` | Current chapter and previous-summary for a shelf book |
+| `GET` | `/api/me/books/:id/chapters/:index` | Saved preview and vocabulary marks for one chapter |
+| `PUT` | `/api/me/books/:id/chapters/:index/words` | Save vocabulary marks (known / fuzzy / forgot) |
 
 ---
 
@@ -275,7 +278,7 @@ Choosing a provider in the app is now per browser (sent as `?provider=` with eac
 
 ## Sign In (Supabase Auth)
 
-Sign-in is optional: without it the app works exactly as before. When it is set up, readers can sign in with an emailed link or with Google, and their reading level, difficulties, and interface language are saved to their account. Books they upload go on their bookshelf, so they can open them later without uploading again (up to `MAX_SHELF_BOOKS`, default 50, per reader).
+Sign-in is optional: without it the app works exactly as before. When it is set up, readers can sign in with an emailed link or with Google, and their reading level, difficulties, and interface language are saved to their account. Books they upload go on their bookshelf, so they can open them later without uploading again (up to `MAX_SHELF_BOOKS`, default 50, per reader). For books on the shelf, the app also remembers the last chapter, the previous-chapters summary, every generated preview (reopened without another LLM call while the reading level is unchanged), and the vocabulary marks. Pass `?bookId=` to `/api/reading/preload` to save a preview.
 
 How it fits together:
 

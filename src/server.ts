@@ -41,11 +41,22 @@ import { resolveAllowedOrigin } from "./http/cors";
 import { getAuthUser, isAuthConfigured, requireAuthUser } from "./http/auth";
 import {
   addBookToShelf,
+  isBookOnShelf,
   listShelf,
   MAX_SHELF_BOOKS,
   openShelfBook,
   removeFromShelf,
 } from "./persistence/libraryRepository";
+import {
+  deleteBookProgress,
+  getBookProgress,
+  getChapterState,
+  ProgressPatchSchema,
+  saveChapterPreview,
+  saveWordStatus,
+  updateBookProgress,
+  WordStatusMapSchema,
+} from "./persistence/progressRepository";
 import {
   getUserSettings,
   updateUserSettings,
@@ -406,9 +417,28 @@ const server = http.createServer(async (req, res) => {
         );
       }
 
+      // Signed-in readers can pass ?bookId= (a book on their shelf) so the
+      // preview is saved and reopens later without another LLM call.
+      // 登录用户带上 ?bookId=，生成的预习会保存，之后重开不再调用 LLM。
+      const bookId = params.get("bookId");
+      const shelfUser = bookId ? await requireAuthUser(req) : null;
+      if (shelfUser && bookId && !(await isBookOnShelf(shelfUser.userId, bookId))) {
+        throw new ApiError(404, "NOT_FOUND", "This book is not on your shelf.");
+      }
+
       const output = await runReadingPreloadWorkflow(input, llmClient);
       const debug = params.get("debug") === "true";
       const viewModel = presentReadingPreload(output.state, debug);
+
+      if (shelfUser && bookId) {
+        await saveChapterPreview({
+          userId: shelfUser.userId,
+          bookId,
+          chapterIndex: input.readingProgress.currentChapterIndex,
+          userInput: input.userInput,
+          preview: debug ? presentReadingPreload(output.state, false) : viewModel,
+        });
+      }
 
       sendJson(
         res,
@@ -522,6 +552,7 @@ const server = http.createServer(async (req, res) => {
       if (!(await removeFromShelf(user.userId, bookId))) {
         throw new ApiError(404, "NOT_FOUND", "This book is not on your shelf.");
       }
+      await deleteBookProgress(user.userId, bookId);
       sendJson(
         res,
         200,
@@ -529,6 +560,55 @@ const server = http.createServer(async (req, res) => {
         { "X-Request-Id": context.requestId }
       );
       return;
+    }
+
+    /**
+     * Reading progress (signed in, book on the reader's shelf):
+     * GET /api/me/books/:id/progress                    — current chapter, summary, saved chapters
+     * PUT /api/me/books/:id/progress                    — update current chapter / summary
+     * GET /api/me/books/:id/chapters/:index             — saved preview + word marks
+     * PUT /api/me/books/:id/chapters/:index/words       — save word marks
+     *
+     * 阅读进度（需登录，书须在自己书架上）。
+     */
+    const progressMatch =
+      /^\/api\/me\/books\/([A-Za-z0-9_-]{1,64})\/(progress|chapters\/(\d{1,6})(\/words)?)$/.exec(pathname);
+    if (progressMatch) {
+      const user = await requireAuthUser(req);
+      const bookId = progressMatch[1];
+      const chapterIndex = progressMatch[3] !== undefined ? Number(progressMatch[3]) : null;
+      const isWords = Boolean(progressMatch[4]);
+
+      if (!(await isBookOnShelf(user.userId, bookId))) {
+        throw new ApiError(404, "NOT_FOUND", "This book is not on your shelf.");
+      }
+
+      if (chapterIndex === null && req.method === "GET") {
+        sendJson(res, 200, { ok: true, data: await getBookProgress(user.userId, bookId) }, { "X-Request-Id": context.requestId });
+        return;
+      }
+
+      if (chapterIndex === null && req.method === "PUT") {
+        const patch = ProgressPatchSchema.parse(
+          await readJsonBodyWithLimit<unknown>(req, MAX_JSON_BODY_BYTES)
+        );
+        await updateBookProgress(user.userId, bookId, patch);
+        sendJson(res, 200, { ok: true, data: await getBookProgress(user.userId, bookId) }, { "X-Request-Id": context.requestId });
+        return;
+      }
+
+      if (chapterIndex !== null && !isWords && req.method === "GET") {
+        sendJson(res, 200, { ok: true, data: await getChapterState(user.userId, bookId, chapterIndex) }, { "X-Request-Id": context.requestId });
+        return;
+      }
+
+      if (chapterIndex !== null && isWords && req.method === "PUT") {
+        const body = await readJsonBodyWithLimit<{ wordStatus?: unknown }>(req, MAX_JSON_BODY_BYTES);
+        const wordStatus = WordStatusMapSchema.parse(body?.wordStatus ?? {});
+        await saveWordStatus({ userId: user.userId, bookId, chapterIndex, wordStatus });
+        sendJson(res, 200, { ok: true, data: { saved: true } }, { "X-Request-Id": context.requestId });
+        return;
+      }
     }
 
     throw new ApiError(404, "NOT_FOUND", "Not found.");
