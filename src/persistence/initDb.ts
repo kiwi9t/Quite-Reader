@@ -10,6 +10,9 @@ const TABLES = [
   "NonSpoilerContextCache",
   "ReadingProgressRecord",
   "UserSettings",
+  "UserBook",
+  "UserReadingProgress",
+  "UserChapterState",
 ] as const;
 
 const SCHEMA_SQL = `
@@ -89,6 +92,48 @@ CREATE TABLE IF NOT EXISTS "UserSettings" (
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL
 );
+
+-- Books on each signed-in reader's shelf.
+CREATE TABLE IF NOT EXISTS "UserBook" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "userId" TEXT NOT NULL,
+  "bookId" TEXT NOT NULL,
+  "filename" TEXT NOT NULL,
+  "uploadedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "lastOpenedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "UserBook_bookId_fkey"
+    FOREIGN KEY ("bookId") REFERENCES "Book" ("id")
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "UserBook_userId_bookId_key"
+  ON "UserBook"("userId", "bookId");
+CREATE INDEX IF NOT EXISTS "UserBook_userId_lastOpenedAt_idx"
+  ON "UserBook"("userId", "lastOpenedAt");
+
+-- Reading progress and per-chapter state for signed-in readers.
+CREATE TABLE IF NOT EXISTS "UserReadingProgress" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "userId" TEXT NOT NULL,
+  "bookId" TEXT NOT NULL,
+  "currentChapterIndex" INTEGER,
+  "safePreviousSummary" TEXT,
+  "updatedAt" TIMESTAMP(3) NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "UserReadingProgress_userId_bookId_key"
+  ON "UserReadingProgress"("userId", "bookId");
+
+CREATE TABLE IF NOT EXISTS "UserChapterState" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "userId" TEXT NOT NULL,
+  "bookId" TEXT NOT NULL,
+  "chapterIndex" INTEGER NOT NULL,
+  "userInputJson" TEXT,
+  "previewJson" TEXT,
+  "wordStatusJson" TEXT,
+  "updatedAt" TIMESTAMP(3) NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "UserChapterState_userId_bookId_chapterIndex_key"
+  ON "UserChapterState"("userId", "bookId", "chapterIndex");
 
 CREATE UNIQUE INDEX IF NOT EXISTS "UserProfileCache_userInputHash_key"
   ON "UserProfileCache"("userInputHash");

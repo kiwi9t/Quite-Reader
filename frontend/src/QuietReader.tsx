@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getHealth } from "./api/health";
 import { getLimits } from "./api/limits";
-import { preloadChapter } from "./api/preloadChapter";
 import { getProviders, verifyDeepSeekKey } from "./api/providers";
 import {
   clearDeepSeekApiKey,
@@ -12,6 +11,9 @@ import {
 } from "./api/userApiKey";
 import { uploadBook } from "./api/uploadBook";
 import { getMe, updateMySettings } from "./api/me";
+import { listMyBooks, openMyBook, removeMyBook, type ShelfBook } from "./api/library";
+import { getBookProgress, saveWordStatus, updateBookProgress } from "./api/progress";
+import { loadOrGeneratePreview } from "./api/savedPreview";
 import { isAuthAvailable, signInWithEmail, signInWithGoogle, signOut } from "./auth/supabase";
 import { useAuth } from "./auth/useAuth";
 import { ApiClientError, type HealthResponse, type LimitsResponse } from "./types/api";
@@ -100,6 +102,14 @@ const I18N = {
     googleSignIn: "用 Google 登录",
     signOut: "退出登录",
     signedInAs: "已登录",
+    shelfTitle: "我的书架",
+    shelfEmpty: "还没有书。上传的书会自动放到这里，下次直接打开，不用再上传。",
+    shelfOpen: "打开",
+    shelfRemove: "移除",
+    shelfRemoveConfirm: "确定移除？",
+    shelfChapters: "章",
+    shelfFull: "书架已满，这本书没有保存到书架。可以先移除几本旧书。",
+    shelfLoadError: "书架加载失败",
     providerUnavailable: "服务器未配置该模型的 API Key。",
   },
   en: {
@@ -170,6 +180,14 @@ const I18N = {
     googleSignIn: "Continue with Google",
     signOut: "Sign out",
     signedInAs: "Signed in",
+    shelfTitle: "My bookshelf",
+    shelfEmpty: "No books yet. Books you upload land here, so next time you can open them without uploading again.",
+    shelfOpen: "Open",
+    shelfRemove: "Remove",
+    shelfRemoveConfirm: "Remove?",
+    shelfChapters: "chapters",
+    shelfFull: "Your shelf is full, so this book was not saved to it. Remove a few old books first.",
+    shelfLoadError: "Could not load your bookshelf",
     providerUnavailable: "This provider has no API key configured on the server.",
   },
 };
@@ -494,6 +512,110 @@ function AccountMenu({
             {t.googleSignIn}
           </button>
           {error && <div style={{ color: T.sevHi }}>{error}</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Bookshelf({
+  t,
+  userId,
+  refreshKey,
+  activeBookId,
+  onOpen,
+}: {
+  t: (typeof I18N)[Lang];
+  userId: string;
+  refreshKey: number;
+  activeBookId: string | null;
+  onOpen: (bookId: string) => void;
+}) {
+  const [books, setBooks] = useState<ShelfBook[] | null>(null);
+  const [error, setError] = useState("");
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setError("");
+    void listMyBooks()
+      .then((data) => {
+        if (active) setBooks(data.books);
+      })
+      .catch((caught: unknown) => {
+        if (active) setError(caught instanceof Error ? caught.message : String(caught));
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId, refreshKey]);
+
+  const remove = async (bookId: string) => {
+    setConfirmId(null);
+    try {
+      await removeMyBook(bookId);
+      setBooks((prev) => prev?.filter((book) => book.bookId !== bookId) ?? null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    }
+  };
+
+  const small: React.CSSProperties = {
+    padding: "4px 10px",
+    borderRadius: 5,
+    border: `1px solid ${T.border}`,
+    background: T.surface,
+    color: T.txtS,
+    fontSize: 12,
+    cursor: "pointer",
+    flexShrink: 0,
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <label style={{ fontSize: 13, fontWeight: 500, color: T.txtS }}>{t.shelfTitle}</label>
+      {error && <div style={{ fontSize: 12, color: T.sevHi }}>{t.shelfLoadError}: {error}</div>}
+      {books && books.length === 0 && (
+        <div style={{ fontSize: 12, color: T.txtS, lineHeight: 1.6 }}>{t.shelfEmpty}</div>
+      )}
+      {books && books.length > 0 && (
+        <div style={{ border: `1px solid ${T.border}`, borderRadius: 8, maxHeight: 232, overflowY: "auto" }}>
+          {books.map((item, index) => (
+            <div
+              key={item.bookId}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                padding: "10px 12px",
+                borderTop: index === 0 ? "none" : `1px solid ${T.border}`,
+                background: item.bookId === activeBookId ? T.soft : "transparent",
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13, color: T.txtP, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {item.title}
+                </div>
+                <div style={{ fontSize: 11, color: T.txtS, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {[item.author, `${item.chapterCount} ${t.shelfChapters}`, new Date(item.lastOpenedAt).toLocaleDateString()]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+              </div>
+              <button style={{ ...small, color: T.accent }} onClick={() => onOpen(item.bookId)}>
+                {t.shelfOpen}
+              </button>
+              {confirmId === item.bookId ? (
+                <button style={{ ...small, color: "#fff", background: T.sevHi, border: "none" }} onClick={() => void remove(item.bookId)}>
+                  {t.shelfRemoveConfirm}
+                </button>
+              ) : (
+                <button style={small} onClick={() => setConfirmId(item.bookId)}>
+                  {t.shelfRemove}
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </div>
@@ -1374,7 +1496,12 @@ function SetupScreen({
   prevSummary,
   setPrevSummary,
   onGenerateChapter,
+  userId,
+  savedChapters,
 }: {
+  userId: string | null;
+  /** Chapter indexes with a saved preview (signed-in readers). */
+  savedChapters: Set<number>;
   lang: Lang;
   setLang: (lang: Lang) => void;
   onPreloadReady: (data: { preload: ReadingPreloadViewModel; chapter: ParsedChapter }) => void;
@@ -1428,9 +1555,40 @@ function SetupScreen({
     }
   };
 
+  const [shelfRefresh, setShelfRefresh] = useState(0);
+  const [shelfNotice, setShelfNotice] = useState("");
+
+  const handleOpenShelfBook = async (bookId: string) => {
+    setParseState("parsing");
+    setError(null);
+    setShelfNotice("");
+    setSelectedChapterId("");
+    setLastApiStatus({ label: "openMyBook", state: "loading", detail: bookId });
+
+    try {
+      const parsed = await openMyBook(bookId);
+      setBook(parsed);
+      const firstChapter = findFirstUsableChapter(parsed.chapters);
+      setSelectedChapterId(firstChapter?.id ?? "");
+      setParseState("success");
+      setShelfRefresh((value) => value + 1);
+      setLastApiStatus({
+        label: "openMyBook",
+        state: "success",
+        detail: `${parsed.title} · ${parsed.chapters.length} chapters`,
+      });
+    } catch (caught) {
+      const nextError = toErrorState(caught);
+      setError(nextError);
+      setParseState("error");
+      setLastApiStatus({ label: "openMyBook", state: "error", detail: nextError.message });
+    }
+  };
+
   const handleFileSelect = async (file: File) => {
     setParseState("parsing");
     setError(null);
+    setShelfNotice("");
     setBook(null);
     setSelectedChapterId("");
     setLastApiStatus({
@@ -1442,6 +1600,8 @@ function SetupScreen({
     try {
       const parsed = await uploadBook(file);
       setBook(parsed);
+      setShelfNotice(parsed.shelfFull ? t.shelfFull : "");
+      if (parsed.libraryBookId) setShelfRefresh((value) => value + 1);
       const firstChapter = findFirstUsableChapter(parsed.chapters);
       setSelectedChapterId(firstChapter?.id ?? "");
       setParseState("success");
@@ -1533,6 +1693,15 @@ function SetupScreen({
           <div style={{ fontSize: 14, color: T.txtS, marginBottom: 36 }}>{t.prepareDesc}</div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+            {userId && (
+              <Bookshelf
+                t={t}
+                userId={userId}
+                refreshKey={shelfRefresh}
+                activeBookId={book?.libraryBookId ?? null}
+                onOpen={(bookId) => void handleOpenShelfBook(bookId)}
+              />
+            )}
             <EpubUploader
               t={t}
               parseState={parseState}
@@ -1541,6 +1710,9 @@ function SetupScreen({
               error={error}
               limits={limits}
             />
+            {shelfNotice && (
+              <div style={{ fontSize: 12, color: T.sevHi, marginTop: -16 }}>{shelfNotice}</div>
+            )}
 
             <ProviderSelector
               t={t}
@@ -1571,7 +1743,7 @@ function SetupScreen({
                 onChange={setSelectedChapterId}
                 options={book.chapters.map((chapter) => ({
                   value: chapter.id,
-                  label: `${chapter.index}. ${chapter.title} · ${chapter.wordCount} words`,
+                  label: `${savedChapters.has(chapter.index) ? "✓ " : ""}${chapter.index}. ${chapter.title} · ${chapter.wordCount} words`,
                 }))}
                 placeholder={lang === "zh" ? "请选择章节…" : "Choose a chapter…"}
               />
@@ -1628,20 +1800,38 @@ function ChapterPreloadScreen({
   preload,
   onNext,
   onBack,
+  initialStatus,
+  onStatusChange,
 }: {
   lang: Lang;
   preload: ReadingPreloadViewModel;
   onNext: () => void;
   onBack: () => void;
+  /** Marks saved earlier for this preview (signed-in readers). */
+  initialStatus?: Record<string, WordStatus>;
+  onStatusChange?: (statusMap: Record<string, WordStatus>) => void;
 }) {
   const t = I18N[lang];
   const [statusMap, setStatusMap] = useState<Record<string, WordStatus>>(() =>
     Object.fromEntries(
-      preload.previewCards.vocabulary.map((item) => [item.id, defaultStatus(item.severity)])
+      preload.previewCards.vocabulary.map((item) => [
+        item.id,
+        initialStatus?.[item.id] ?? defaultStatus(item.severity),
+      ])
     )
   );
+  const changedRef = useRef(false);
+
+  useEffect(() => {
+    if (!changedRef.current || !onStatusChange) return;
+    const timer = window.setTimeout(() => onStatusChange(statusMap), 600);
+    return () => window.clearTimeout(timer);
+    // onStatusChange is recreated each render; saving follows statusMap only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusMap]);
 
   const handleStatus = (id: string, status: WordStatus) => {
+    changedRef.current = true;
     setStatusMap((prev) => ({ ...prev, [id]: status }));
   };
 
@@ -1924,6 +2114,61 @@ export default function QuietReader() {
     return () => window.clearTimeout(timer);
   }, [userId, settingsLoadedFor, readingLevel, readingDiff, lang]);
 
+  // Reading progress for a book on the signed-in reader's shelf: restore the
+  // last chapter and summary when it opens, then save changes as they happen.
+  // 书架上的书：打开时恢复上次读到的章节和前情摘要，之后自动保存。
+  const shelfBookId = userId ? book?.libraryBookId ?? null : null;
+  const [progressLoadedFor, setProgressLoadedFor] = useState<string | null>(null);
+  const [savedChapters, setSavedChapters] = useState<Set<number>>(new Set());
+  const wordStatusRef = useRef(new Map<number, Record<string, WordStatus>>());
+
+  useEffect(() => {
+    setProgressLoadedFor(null);
+    setSavedChapters(new Set());
+    wordStatusRef.current.clear();
+    if (!shelfBookId || !book) return;
+    let active = true;
+    void getBookProgress(shelfBookId)
+      .then((progress) => {
+        if (!active) return;
+        setSavedChapters(
+          new Set(progress.chapters.filter((item) => item.hasPreview).map((item) => item.chapterIndex))
+        );
+        const last = book.chapters.find((chapter) => chapter.index === progress.currentChapterIndex);
+        if (last) setSelectedChapterId(last.id);
+        if (progress.safePreviousSummary) setPrevSummary(progress.safePreviousSummary);
+        setProgressLoadedFor(shelfBookId);
+      })
+      .catch(() => {
+        // Progress stays local for this session.
+      });
+    return () => {
+      active = false;
+    };
+    // Re-run only when a different shelf book is opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shelfBookId]);
+
+  useEffect(() => {
+    if (!shelfBookId || progressLoadedFor !== shelfBookId || !readerChapter) return;
+    void updateBookProgress(shelfBookId, { currentChapterIndex: readerChapter.index }).catch(() => {});
+  }, [shelfBookId, progressLoadedFor, readerChapter]);
+
+  useEffect(() => {
+    if (!shelfBookId || progressLoadedFor !== shelfBookId) return;
+    const timer = window.setTimeout(() => {
+      void updateBookProgress(shelfBookId, { safePreviousSummary: prevSummary }).catch(() => {});
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [shelfBookId, progressLoadedFor, prevSummary]);
+
+  const handleWordStatusChange = (chapterIndex: number, statusMap: Record<string, WordStatus>) => {
+    wordStatusRef.current.set(chapterIndex, statusMap);
+    if (shelfBookId) {
+      void saveWordStatus(shelfBookId, chapterIndex, statusMap).catch(() => {});
+    }
+  };
+
   // In-flight and finished preview requests, keyed by everything that affects
   // the result. Lets us start the next chapter's preview in the background
   // while the reader is still on the current one.
@@ -2102,16 +2347,32 @@ export default function QuietReader() {
     const deepseekApiKey =
       selectedProvider === "deepseek" ? deepseekKey?.apiKey : undefined;
     // In-memory only; the key is part of the cache key so switching keys retries.
-    const cacheKey = JSON.stringify([selectedProvider, deepseekApiKey ?? "", payload]);
+    const cacheKey = JSON.stringify([
+      selectedProvider,
+      deepseekApiKey ?? "",
+      shelfBookId ?? "",
+      payload,
+    ]);
     const cache = preloadCacheRef.current;
     const existing = cache.get(cacheKey);
     if (existing) {
       return existing;
     }
 
-    const request = preloadChapter(payload, {
+    // Shelf books reopen a saved preview (no LLM call) when one matches;
+    // otherwise the backend generates and saves it.
+    const request = loadOrGeneratePreview(payload, {
       provider: selectedProvider,
       deepseekApiKey,
+      bookId: shelfBookId,
+    }).then((loaded) => {
+      if (!wordStatusRef.current.has(chapter.index) || !loaded.fromSaved) {
+        wordStatusRef.current.set(chapter.index, loaded.wordStatus);
+      }
+      if (shelfBookId) {
+        setSavedChapters((prev) => new Set(prev).add(chapter.index));
+      }
+      return loaded.preview;
     });
     cache.set(cacheKey, request);
     request.catch(() => {
@@ -2142,7 +2403,7 @@ export default function QuietReader() {
     });
     // fetchChapterPreload reads the latest settings; re-run only when the
     // target chapter or the settings that change the request change.
-  }, [nextChapter, screen, selectedProvider, deepseekKey, readingLevel, readingDiff, prevSummary]);
+  }, [nextChapter, screen, selectedProvider, deepseekKey, shelfBookId, readingLevel, readingDiff, prevSummary]);
 
   const handleReaderChapterSwitch = (chapter: ParsedChapter) => {
     void (async () => {
@@ -2207,6 +2468,8 @@ export default function QuietReader() {
       <div style={{ height: "100%" }}>
         {screen === "setup" && (
           <SetupScreen
+            userId={userId}
+            savedChapters={savedChapters}
             lang={lang}
             setLang={setLang}
             book={book}
@@ -2242,8 +2505,15 @@ export default function QuietReader() {
         {screen === "preload" &&
           (preload ? (
             <ChapterPreloadScreen
+              key={`${shelfBookId ?? "local"}:${readerChapter?.index ?? "none"}`}
               lang={lang}
               preload={preload}
+              initialStatus={readerChapter ? wordStatusRef.current.get(readerChapter.index) : undefined}
+              onStatusChange={
+                readerChapter
+                  ? (statusMap) => handleWordStatusChange(readerChapter.index, statusMap)
+                  : undefined
+              }
               onNext={() => setScreen("reader")}
               onBack={() => setScreen("setup")}
             />
