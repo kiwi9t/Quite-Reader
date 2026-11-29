@@ -38,7 +38,14 @@ import {
   type ReadingPreloadInput,
 } from "./workflow/readingWorkflow";
 import { resolveAllowedOrigin } from "./http/cors";
-import { isAuthConfigured, requireAuthUser } from "./http/auth";
+import { getAuthUser, isAuthConfigured, requireAuthUser } from "./http/auth";
+import {
+  addBookToShelf,
+  listShelf,
+  MAX_SHELF_BOOKS,
+  openShelfBook,
+  removeFromShelf,
+} from "./persistence/libraryRepository";
 import {
   getUserSettings,
   updateUserSettings,
@@ -431,6 +438,9 @@ const server = http.createServer(async (req, res) => {
         params.get("filename") ?? "upload.bin"
       );
 
+      // Signed-in readers get the book added to their shelf. Check the token
+      // before reading the body so an expired sign-in fails fast.
+      const user = await getAuthUser(req);
       const buffer = await readBodyWithLimit(req, MAX_UPLOAD_BYTES);
 
       if (buffer.length === 0) {
@@ -449,16 +459,75 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      const shelf = user
+        ? await addBookToShelf({ userId: user.userId, contentHash, filename })
+        : null;
+
       sendJson(
         res,
         200,
         {
           ok: true,
-          data: book,
+          data: shelf
+            ? { ...book, libraryBookId: shelf.bookId, shelfFull: shelf.shelfFull }
+            : book,
         },
         { "X-Request-Id": context.requestId }
       );
 
+      return;
+    }
+
+    /**
+     * Bookshelf (signed in):
+     * GET    /api/me/books       — books this reader uploaded, most recent first
+     * GET    /api/me/books/:id   — open one (chapters included), no re-upload
+     * DELETE /api/me/books/:id   — remove it from this reader's shelf only
+     *
+     * 书架（需登录）：列出、打开、从自己的书架移除。
+     */
+    if (req.method === "GET" && pathname === "/api/me/books") {
+      const user = await requireAuthUser(req);
+      sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          data: { books: await listShelf(user.userId), maxBooks: MAX_SHELF_BOOKS },
+        },
+        { "X-Request-Id": context.requestId }
+      );
+      return;
+    }
+
+    const shelfMatch = /^\/api\/me\/books\/([A-Za-z0-9_-]{1,64})$/.exec(pathname);
+    if (shelfMatch && (req.method === "GET" || req.method === "DELETE")) {
+      const user = await requireAuthUser(req);
+      const bookId = shelfMatch[1];
+
+      if (req.method === "GET") {
+        const book = await openShelfBook(user.userId, bookId);
+        if (!book) {
+          throw new ApiError(404, "NOT_FOUND", "This book is not on your shelf.");
+        }
+        sendJson(
+          res,
+          200,
+          { ok: true, data: { ...book, libraryBookId: bookId } },
+          { "X-Request-Id": context.requestId }
+        );
+        return;
+      }
+
+      if (!(await removeFromShelf(user.userId, bookId))) {
+        throw new ApiError(404, "NOT_FOUND", "This book is not on your shelf.");
+      }
+      sendJson(
+        res,
+        200,
+        { ok: true, data: { removed: true } },
+        { "X-Request-Id": context.requestId }
+      );
       return;
     }
 
@@ -558,3 +627,4 @@ function sanitizeErrorMessage(error: unknown): string | undefined {
     .replace(/sk-[A-Za-z0-9]{6,}/g, "sk-[REDACTED]")
     .slice(0, 500);
 }
+

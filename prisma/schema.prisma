@@ -24,6 +24,7 @@ model Book {
   sourceType  String
   metadataJson String?
   chapters    Chapter[]
+  owners      UserBook[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 }
@@ -86,4 +87,19 @@ model UserSettings {
   settingsJson String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+// A book on a signed-in reader's shelf. Books themselves stay shared and
+// deduplicated by content hash; this row says which readers uploaded one.
+model UserBook {
+  id           String   @id @default(cuid())
+  userId       String
+  bookId       String
+  filename     String
+  uploadedAt   DateTime @default(now())
+  lastOpenedAt DateTime @default(now())
+  book         Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([userId, lastOpenedAt])
 }

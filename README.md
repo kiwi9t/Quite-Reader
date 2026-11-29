@@ -246,6 +246,9 @@ npm --prefix frontend run preview   # Preview production build locally
 | `POST` | `/api/reading/preload?provider=<provider>` | Generate vocabulary cards and spoiler-safe preview |
 | `GET` | `/api/me` | Signed-in user and saved settings (needs `Authorization: Bearer <token>`) |
 | `PUT` | `/api/me/settings` | Save reading level, difficulties, and language (signed in) |
+| `GET` | `/api/me/books` | The signed-in reader's bookshelf |
+| `GET` | `/api/me/books/:id` | Open a book from the shelf (chapters included) |
+| `DELETE` | `/api/me/books/:id` | Remove a book from the reader's shelf (the shared copy stays) |
 
 ---
 
@@ -272,7 +275,7 @@ Choosing a provider in the app is now per browser (sent as `?provider=` with eac
 
 ## Sign In (Supabase Auth)
 
-Sign-in is optional: without it the app works exactly as before. When it is set up, readers can sign in with an emailed link or with Google, and their reading level, difficulties, and interface language are saved to their account.
+Sign-in is optional: without it the app works exactly as before. When it is set up, readers can sign in with an emailed link or with Google, and their reading level, difficulties, and interface language are saved to their account. Books they upload go on their bookshelf, so they can open them later without uploading again (up to `MAX_SHELF_BOOKS`, default 50, per reader).
 
 How it fits together:
 
