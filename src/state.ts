@@ -320,7 +320,20 @@ export interface NonSpoilerContextResult {
  * You can think of this as a shared notebook passed between agents.
  * 可以把它理解成多个 Agent 之间传递的“共享笔记本”。
  */
+/**
+ * Language the explanations are written in. "en" means simple
+ * English-English explanations, never a translation.
+ * 释义使用的语言。"en" 表示用简单英文解释（英英释义）。
+ */
+export type ExplanationLanguage = "zh" | "en" | "es";
+
 export interface ReadingAsstState {
+  /**
+   * Language for every explanation the agents write. Defaults to "zh".
+   * 所有 Agent 输出释义所用的语言，默认中文。
+   */
+  explanationLanguage: ExplanationLanguage;
+
   /**
    * Raw user input.
    * 用户输入的基础信息。
@@ -378,6 +391,8 @@ export interface ReadingAsstState {
  * 阅读助手工作流的初始状态。
  */
 export const initialReadingState: ReadingAsstState = {
+  explanationLanguage: "zh",
+
   userInput: {
     testScore: "",
     selfReportedDifficulties: [],

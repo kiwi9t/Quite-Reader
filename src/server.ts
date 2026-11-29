@@ -4,6 +4,7 @@ import * as http from "node:http";
 
 import { getEnv } from "./config/env";
 import { parseBook } from "./ingestion/parseBook";
+import { readEpubCover } from "./ingestion/parseEpub";
 import { ApiError, toApiError } from "./http/apiError";
 import { readBodyWithLimit, readJsonBodyWithLimit } from "./http/body";
 import { logEvent } from "./http/logger";
@@ -21,7 +22,9 @@ import {
 } from "./llm/createLLMClient";
 import { withTimeout } from "./llm/guardedLLM";
 import {
+  bookHasCover,
   findCachedParsedBook,
+  saveBookCover,
   getCacheStats,
   getBookContentHash,
   saveParsedBookCache,
@@ -41,6 +44,7 @@ import { resolveAllowedOrigin } from "./http/cors";
 import { getAuthUser, isAuthConfigured, requireAuthUser } from "./http/auth";
 import {
   addBookToShelf,
+  getShelfBookCover,
   isBookOnShelf,
   listShelf,
   MAX_SHELF_BOOKS,
@@ -479,15 +483,23 @@ const server = http.createServer(async (req, res) => {
 
       const contentHash = getBookContentHash(buffer);
       const cachedBook = await findCachedParsedBook(contentHash);
-      const book = cachedBook ?? (await parseBook(buffer, filename));
+      const parsed = cachedBook ?? (await parseBook(buffer, filename));
 
       if (!cachedBook) {
         await saveParsedBookCache({
           contentHash,
           filename,
-          book,
+          book: parsed,
         });
+      } else if (parsed.sourceType === "epub" && !(await bookHasCover(contentHash))) {
+        // Parsed before covers were stored: pick the cover up on re-upload.
+        // 存封面功能上线前解析的书，重新上传时补上封面。
+        const cover = await readEpubCover(buffer);
+        if (cover) await saveBookCover(contentHash, cover);
       }
+
+      // The cover is served by its own route, never inside the JSON.
+      const { cover: _cover, ...book } = parsed;
 
       const shelf = user
         ? await addBookToShelf({ userId: user.userId, contentHash, filename })
@@ -527,6 +539,24 @@ const server = http.createServer(async (req, res) => {
         },
         { "X-Request-Id": context.requestId }
       );
+      return;
+    }
+
+    const coverMatch = /^\/api\/me\/books\/([A-Za-z0-9_-]{1,64})\/cover$/.exec(pathname);
+    if (coverMatch && req.method === "GET") {
+      const user = await requireAuthUser(req);
+      const cover = await getShelfBookCover(user.userId, coverMatch[1]);
+      if (!cover) {
+        throw new ApiError(404, "NOT_FOUND", "This book has no cover.");
+      }
+      res.writeHead(200, {
+        "Content-Type": cover.mimeType,
+        "Content-Length": cover.data.length,
+        "Cache-Control": "private, max-age=86400",
+        "X-Content-Type-Options": "nosniff",
+        "X-Request-Id": context.requestId,
+      });
+      res.end(cover.data);
       return;
     }
 

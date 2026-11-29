@@ -14,6 +14,7 @@ export const WordStatusMapSchema = z
 
 export const ProgressPatchSchema = z.object({
   currentChapterIndex: z.number().int().min(0).max(100_000).optional(),
+  chapterProgress: z.number().min(0).max(1).optional(),
   safePreviousSummary: z.string().max(5000).optional(),
 });
 
@@ -21,6 +22,8 @@ export type WordStatusMap = z.infer<typeof WordStatusMapSchema>;
 
 export interface BookProgress {
   currentChapterIndex: number | null;
+  /** How far into the current chapter, 0 to 1. */
+  chapterProgress: number | null;
   safePreviousSummary: string;
   /** Chapters with a saved preview, and whether any words were marked. */
   chapters: Array<{ chapterIndex: number; hasPreview: boolean; markedWords: number }>;
@@ -39,6 +42,7 @@ export async function getBookProgress(userId: string, bookId: string): Promise<B
 
   return {
     currentChapterIndex: progress?.currentChapterIndex ?? null,
+    chapterProgress: progress?.chapterProgress ?? null,
     safePreviousSummary: progress?.safePreviousSummary ?? "",
     chapters: chapters.map((row) => ({
       chapterIndex: row.chapterIndex,

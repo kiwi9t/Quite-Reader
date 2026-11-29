@@ -3,6 +3,7 @@
 import {
   initialReadingState,
   type ChapterInput,
+  type ExplanationLanguage,
   type ReadingAsstState,
   type ReadingProgress,
   type UserInput,
@@ -47,6 +48,12 @@ export type WorkflowLLMClient = MinimalLLMClient;
  * 这是前端在用户进入某章前发送给后端的数据。
  */
 export interface ReadingPreloadInput {
+  /**
+   * Language for the explanations. Defaults to "zh".
+   * 释义语言，默认中文。
+   */
+  explanationLanguage?: ExplanationLanguage;
+
   /**
    * Raw user input used for profiling.
    * 用于用户画像的原始输入。
@@ -121,6 +128,8 @@ export function buildInitialWorkflowState(
   return {
     ...initialReadingState,
 
+    explanationLanguage: input.explanationLanguage ?? "zh",
+
     userInput: input.userInput,
 
     chapterInput: input.chapterInput,
@@ -174,7 +183,12 @@ export async function runReadingPreloadWorkflow(
     });
   }
 
-  const userProfileHash = getUserProfileHash(state.userProfile);
+  // Chinese results keep their original cache keys, so earlier cached
+  // analyses stay valid; other languages get their own entries.
+  // 中文结果沿用原来的缓存键；其他语言单独缓存。
+  const languageSuffix =
+    state.explanationLanguage === "zh" ? "" : `:${state.explanationLanguage}`;
+  const userProfileHash = getUserProfileHash(state.userProfile) + languageSuffix;
 
   /**
    * Edges 2 and 3 run in parallel:
@@ -215,7 +229,8 @@ export async function runReadingPreloadWorkflow(
   })();
 
   const contextTask = (async () => {
-    const readingProgressHash = await saveReadingProgress(input.readingProgress);
+    const readingProgressHash =
+      (await saveReadingProgress(input.readingProgress)) + languageSuffix;
     const cachedContext = await findCachedNonSpoilerContext({
       chapterHash,
       readingProgressHash,

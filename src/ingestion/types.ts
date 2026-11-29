@@ -88,4 +88,16 @@ export interface ParsedBook {
    * 额外的格式特定元数据。
    */
   metadata?: Record<string, unknown>;
+
+  /**
+   * Cover image, when the source file carries one (EPUB only).
+   * Never sent to the client inside the book JSON; served by its own route.
+   * 封面图（目前只有 EPUB 有）。不随书籍 JSON 返回，单独提供下载。
+   */
+  cover?: BookCover;
+}
+
+export interface BookCover {
+  data: Buffer;
+  mimeType: string;
 }

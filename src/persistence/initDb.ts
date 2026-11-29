@@ -150,6 +150,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS "NonSpoilerContextCache_chapterHash_readingPro
 CREATE UNIQUE INDEX IF NOT EXISTS "ReadingProgressRecord_readingProgressHash_key"
   ON "ReadingProgressRecord"("readingProgressHash");
 
+-- Columns added after the tables first shipped. ADD COLUMN IF NOT EXISTS keeps
+-- this safe to run on every deploy against an existing database.
+ALTER TABLE "Book" ADD COLUMN IF NOT EXISTS "cover" BYTEA;
+ALTER TABLE "Book" ADD COLUMN IF NOT EXISTS "coverMime" TEXT;
+ALTER TABLE "UserReadingProgress" ADD COLUMN IF NOT EXISTS "chapterProgress" DOUBLE PRECISION;
+
 -- Row Level Security with no policies: Supabase's anon/authenticated API keys
 -- cannot read or write these tables. The backend connects as the table owner
 -- via DATABASE_URL, which is not subject to RLS.

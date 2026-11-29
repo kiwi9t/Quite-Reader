@@ -16,6 +16,12 @@ export interface ShelfBook {
   filename: string;
   sourceType: string;
   chapterCount: number;
+  /** True when the book has a cover image (GET /api/me/books/:id/cover). */
+  hasCover: boolean;
+  /** Chapter the reader is on, 1-based; null before they open one. */
+  currentChapterIndex: number | null;
+  /** How far into that chapter they scrolled, 0 to 1. */
+  chapterProgress: number | null;
   uploadedAt: string;
   lastOpenedAt: string;
 }
@@ -71,21 +77,29 @@ export async function countShelfBooks(userId: string): Promise<number> {
 }
 
 export async function listShelf(userId: string): Promise<ShelfBook[]> {
-  const rows = await prisma.userBook.findMany({
-    where: { userId },
-    orderBy: { lastOpenedAt: "desc" },
-    include: {
-      book: {
-        select: {
-          id: true,
-          title: true,
-          author: true,
-          sourceType: true,
-          _count: { select: { chapters: true } },
+  const [rows, progressRows] = await Promise.all([
+    prisma.userBook.findMany({
+      where: { userId },
+      orderBy: { lastOpenedAt: "desc" },
+      include: {
+        book: {
+          select: {
+            id: true,
+            title: true,
+            author: true,
+            sourceType: true,
+            coverMime: true,
+            _count: { select: { chapters: true } },
+          },
         },
       },
-    },
-  });
+    }),
+    prisma.userReadingProgress.findMany({
+      where: { userId },
+      select: { bookId: true, currentChapterIndex: true, chapterProgress: true },
+    }),
+  ]);
+  const progressByBook = new Map(progressRows.map((row) => [row.bookId, row]));
 
   return rows.map((row) => ({
     bookId: row.book.id,
@@ -94,6 +108,9 @@ export async function listShelf(userId: string): Promise<ShelfBook[]> {
     filename: row.filename,
     sourceType: row.book.sourceType,
     chapterCount: row.book._count.chapters,
+    hasCover: Boolean(row.book.coverMime),
+    currentChapterIndex: progressByBook.get(row.book.id)?.currentChapterIndex ?? null,
+    chapterProgress: progressByBook.get(row.book.id)?.chapterProgress ?? null,
     uploadedAt: row.uploadedAt.toISOString(),
     lastOpenedAt: row.lastOpenedAt.toISOString(),
   }));
@@ -138,4 +155,18 @@ export async function openShelfBook(
 export async function removeFromShelf(userId: string, bookId: string): Promise<boolean> {
   const result = await prisma.userBook.deleteMany({ where: { userId, bookId } });
   return result.count > 0;
+}
+
+/** The cover of a book on this reader's shelf, or null. 书架上某本书的封面。 */
+export async function getShelfBookCover(
+  userId: string,
+  bookId: string
+): Promise<{ data: Buffer; mimeType: string } | null> {
+  if (!(await isBookOnShelf(userId, bookId))) return null;
+  const book = await prisma.book.findUnique({
+    where: { id: bookId },
+    select: { cover: true, coverMime: true },
+  });
+  if (!book?.cover || !book.coverMime) return null;
+  return { data: Buffer.from(book.cover), mimeType: book.coverMime };
 }

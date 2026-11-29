@@ -6,7 +6,7 @@ import type {
   UserInput,
   UserProfile,
 } from "../state";
-import type { ParsedBook, ParsedChapter } from "../ingestion/types";
+import type { BookCover, ParsedBook, ParsedChapter } from "../ingestion/types";
 import {
   ChapterAnalysisResultSchema,
   NonSpoilerContextResultSchema,
@@ -263,6 +263,8 @@ export async function saveParsedBookCache(params: {
       metadataJson: params.book.metadata
         ? stableStringify(params.book.metadata)
         : undefined,
+      cover: params.book.cover ? new Uint8Array(params.book.cover.data) : undefined,
+      coverMime: params.book.cover?.mimeType,
       chapters: {
         create: params.book.chapters.map((chapter) =>
           toChapterCreateInput(params.contentHash, chapter)
@@ -277,6 +279,9 @@ export async function saveParsedBookCache(params: {
       metadataJson: params.book.metadata
         ? stableStringify(params.book.metadata)
         : undefined,
+      ...(params.book.cover
+        ? { cover: new Uint8Array(params.book.cover.data), coverMime: params.book.cover.mimeType }
+        : {}),
       chapters: {
         deleteMany: {},
         create: params.book.chapters.map((chapter) =>
@@ -302,4 +307,21 @@ function toChapterCreateInput(bookHash: string, chapter: ParsedChapter) {
     wordCount: chapter.wordCount,
     sourceHref: chapter.sourceHref,
   };
+}
+
+/** Whether a stored book already has a cover image. 已存的书是否有封面。 */
+export async function bookHasCover(contentHash: string): Promise<boolean> {
+  const row = await prisma.book.findUnique({
+    where: { contentHash },
+    select: { coverMime: true },
+  });
+  return Boolean(row?.coverMime);
+}
+
+/** Store a cover for a book parsed before covers were kept. 给旧书补存封面。 */
+export async function saveBookCover(contentHash: string, cover: BookCover): Promise<void> {
+  await prisma.book.update({
+    where: { contentHash },
+    data: { cover: new Uint8Array(cover.data), coverMime: cover.mimeType },
+  });
 }
