@@ -1,10 +1,27 @@
 import { requestJson } from "./client";
 
+export type UiLanguage = "zh" | "en" | "es";
+export type NativeLanguage = "zh" | "es" | "en" | "other";
+export type EnglishLevel = "a2b1" | "b2" | "c1";
+export type ReadingGoal = "fun" | "exam" | "vocabulary" | "work";
+export type ExplanationLanguage = "zh" | "en" | "es";
+
+/** Settings a reader keeps across devices (signed in) or in this browser (guest). */
 export interface UserSettings {
-  readingLevel?: string;
-  readingDifficulties?: string;
-  lang?: "zh" | "en";
+  /** Interface language. */
+  lang?: UiLanguage;
   provider?: string;
+  nativeLanguage?: NativeLanguage;
+  englishLevel?: EnglishLevel;
+  testScore?: string;
+  goals?: ReadingGoal[];
+  explanationLanguage?: ExplanationLanguage;
+  /** Free text: what usually trips the reader up. */
+  readingDifficulties?: string;
+  /** Older free-text level from the first version of the app. */
+  readingLevel?: string;
+  /** Set when the welcome screens are done. */
+  onboardedAt?: string;
 }
 
 export interface MeResponse {

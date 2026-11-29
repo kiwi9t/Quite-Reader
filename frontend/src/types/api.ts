@@ -38,6 +38,7 @@ export interface HealthResponse {
 export interface LimitsResponse {
   maxJsonBodyBytes?: number;
   maxUploadBytes?: number;
+  maxGuestUploadBytes?: number;
   maxChapterContentChars?: number;
   maxSafePreviousSummaryChars?: number;
   rateLimit?: {
