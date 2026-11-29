@@ -79,6 +79,11 @@ const MAX_UPLOAD_BYTES = readPositiveIntEnv(
   "MAX_UPLOAD_BYTES",
   20 * 1024 * 1024
 );
+/** Signed-out readers can try one small book; signing in lifts the limit. */
+const MAX_GUEST_UPLOAD_BYTES = Math.min(
+  readPositiveIntEnv("MAX_GUEST_UPLOAD_BYTES", 5 * 1024 * 1024),
+  MAX_UPLOAD_BYTES
+);
 
 /**
  * Header carrying the end user's own DeepSeek API key.
@@ -359,6 +364,7 @@ const server = http.createServer(async (req, res) => {
           data: {
             maxJsonBodyBytes: MAX_JSON_BODY_BYTES,
             maxUploadBytes: MAX_UPLOAD_BYTES,
+            maxGuestUploadBytes: MAX_GUEST_UPLOAD_BYTES,
             maxChapterContentChars: MAX_CHAPTER_CONTENT_CHARS,
             maxSafePreviousSummaryChars: MAX_SAFE_PREVIOUS_SUMMARY_CHARS,
             rateLimit: {
@@ -475,7 +481,10 @@ const server = http.createServer(async (req, res) => {
       // Signed-in readers get the book added to their shelf. Check the token
       // before reading the body so an expired sign-in fails fast.
       const user = await getAuthUser(req);
-      const buffer = await readBodyWithLimit(req, MAX_UPLOAD_BYTES);
+      const buffer = await readBodyWithLimit(
+        req,
+        user ? MAX_UPLOAD_BYTES : MAX_GUEST_UPLOAD_BYTES
+      );
 
       if (buffer.length === 0) {
         throw new ApiError(400, "BAD_REQUEST", "Request body is empty.");
