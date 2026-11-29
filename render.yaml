@@ -11,6 +11,8 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false # Supabase Session pooler connection string
+      - key: SUPABASE_URL
+        sync: false # https://<project-ref>.supabase.co, enables sign-in
       - key: ALLOWED_ORIGIN
         value: https://quite-reader.vercel.app,https://quite-reader-*.vercel.app
       - key: LLM_PROVIDER

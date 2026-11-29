@@ -244,6 +244,8 @@ npm --prefix frontend run preview   # Preview production build locally
 | `GET` | `/api/cache/stats` | Return cache statistics |
 | `POST` | `/api/book/upload?filename=<name>` | Upload and parse a book file |
 | `POST` | `/api/reading/preload?provider=<provider>` | Generate vocabulary cards and spoiler-safe preview |
+| `GET` | `/api/me` | Signed-in user and saved settings (needs `Authorization: Bearer <token>`) |
+| `PUT` | `/api/me/settings` | Save reading level, difficulties, and language (signed in) |
 
 ---
 
@@ -265,6 +267,25 @@ How the key is handled:
 On a public deployment, leave `DEEPSEEK_API_KEY` unset so every reader pays with their own key.
 
 Choosing a provider in the app is now per browser (sent as `?provider=` with each request); it no longer changes the server default for other readers.
+
+---
+
+## Sign In (Supabase Auth)
+
+Sign-in is optional: without it the app works exactly as before. When it is set up, readers can sign in with an emailed link or with Google, and their reading level, difficulties, and interface language are saved to their account.
+
+How it fits together:
+
+- The frontend signs in with Supabase Auth (`@supabase/supabase-js`) and sends the access token as `Authorization: Bearer <token>` with every API request.
+- The backend verifies the token itself against the project's signing keys (`SUPABASE_URL/auth/v1/.well-known/jwks.json`), or with `SUPABASE_JWT_SECRET` for projects that still use the legacy HS256 secret.
+- The browser never reads the database. All tables keep RLS on with no policies; only the backend writes to them.
+
+Setup:
+
+1. Supabase → **Authentication → URL Configuration**: set **Site URL** to the Vercel URL and add `https://quite-reader.vercel.app/**` and `https://quite-reader-*.vercel.app/**` (and `http://localhost:5173/**` for local dev) to **Redirect URLs**.
+2. Supabase → **Authentication → Sign In / Providers**: Email is on by default. For Google, create an OAuth client in Google Cloud Console with the callback URL Supabase shows, then paste its client ID and secret.
+3. Render: set `SUPABASE_URL`.
+4. Vercel: set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (Supabase → Project Settings → API), then redeploy.
 
 ---
 

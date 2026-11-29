@@ -11,6 +11,9 @@ import {
   type StoredApiKey,
 } from "./api/userApiKey";
 import { uploadBook } from "./api/uploadBook";
+import { getMe, updateMySettings } from "./api/me";
+import { isAuthAvailable, signInWithEmail, signInWithGoogle, signOut } from "./auth/supabase";
+import { useAuth } from "./auth/useAuth";
 import { ApiClientError, type HealthResponse, type LimitsResponse } from "./types/api";
 import type { ParsedBook, ParsedChapter } from "./types/book";
 import type { ReadingPreloadRequest, ReadingPreloadViewModel } from "./types/readingPreload";
@@ -88,6 +91,15 @@ const I18N = {
     apiKeyGet: "还没有 Key？去 DeepSeek 开放平台创建",
     apiKeyServerFallback: "未填写时将使用服务器配置的 Key。",
     apiKeyRequired: "请先填写你的 DeepSeek API Key。",
+    signIn: "登录",
+    signInTitle: "登录后，阅读水平等设置会保存到你的账号。",
+    emailPh: "你的邮箱",
+    sendLink: "发送登录链接",
+    sendingLink: "正在发送…",
+    linkSent: "登录链接已发到你的邮箱，打开邮件点击链接即可登录。",
+    googleSignIn: "用 Google 登录",
+    signOut: "退出登录",
+    signedInAs: "已登录",
     providerUnavailable: "服务器未配置该模型的 API Key。",
   },
   en: {
@@ -149,6 +161,15 @@ const I18N = {
     apiKeyGet: "No key yet? Create one on the DeepSeek platform",
     apiKeyServerFallback: "If left empty, the server's configured key is used.",
     apiKeyRequired: "Enter your DeepSeek API key first.",
+    signIn: "Sign in",
+    signInTitle: "Sign in to keep your reading level and settings in your account.",
+    emailPh: "Your email",
+    sendLink: "Email me a sign-in link",
+    sendingLink: "Sending…",
+    linkSent: "Check your inbox and open the link to sign in.",
+    googleSignIn: "Continue with Google",
+    signOut: "Sign out",
+    signedInAs: "Signed in",
     providerUnavailable: "This provider has no API key configured on the server.",
   },
 };
@@ -366,6 +387,115 @@ function LanguageSwitcher({ lang, setLang }: { lang: Lang; setLang: (lang: Lang)
           {item === "zh" ? "中文" : "English"}
         </button>
       ))}
+    </div>
+  );
+}
+
+function AccountMenu({
+  lang,
+  email,
+  ready,
+}: {
+  lang: Lang;
+  email: string | null;
+  ready: boolean;
+}) {
+  const t = I18N[lang];
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [error, setError] = useState("");
+
+  if (!isAuthAvailable || !ready) return null;
+
+  const box: React.CSSProperties = {
+    background: T.surface,
+    border: `1px solid ${T.border}`,
+    borderRadius: 8,
+    fontSize: 12,
+  };
+  const button: React.CSSProperties = {
+    padding: "5px 12px",
+    borderRadius: 5,
+    border: `1px solid ${T.border}`,
+    background: T.surface,
+    color: T.txtS,
+    fontSize: 12,
+    fontWeight: 600,
+    cursor: "pointer",
+  };
+
+  if (email) {
+    return (
+      <div style={{ ...box, display: "flex", alignItems: "center", gap: 10, padding: "4px 4px 4px 12px" }}>
+        <span style={{ color: T.good }}>{t.signedInAs}</span>
+        <span style={{ color: T.txtP, maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{email}</span>
+        <button style={button} onClick={() => void signOut()}>
+          {t.signOut}
+        </button>
+      </div>
+    );
+  }
+
+  const sendLink = async () => {
+    const address = draft.trim();
+    if (!address) return;
+    setState("sending");
+    setError("");
+    try {
+      await signInWithEmail(address);
+      setState("sent");
+    } catch (nextError) {
+      setState("idle");
+      setError(nextError instanceof Error ? nextError.message : String(nextError));
+    }
+  };
+
+  return (
+    <div style={{ position: "relative" }}>
+      <button style={{ ...button, background: open ? T.soft : T.surface, color: T.accent }} onClick={() => setOpen(!open)}>
+        {t.signIn}
+      </button>
+      {open && (
+        <div style={{ ...box, position: "absolute", top: 34, left: 0, width: 300, padding: 16, display: "flex", flexDirection: "column", gap: 10, boxShadow: "0 8px 24px rgba(42,37,32,.08)" }}>
+          <div style={{ color: T.txtS, lineHeight: 1.5 }}>{t.signInTitle}</div>
+          {state === "sent" ? (
+            <div style={{ color: T.good, lineHeight: 1.5 }}>{t.linkSent}</div>
+          ) : (
+            <>
+              <input
+                type="email"
+                value={draft}
+                placeholder={t.emailPh}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void sendLink();
+                }}
+                style={{ padding: "7px 10px", border: `1px solid ${T.border}`, borderRadius: 6, fontSize: 13, background: T.bg, color: T.txtP }}
+              />
+              <button
+                style={{ ...button, background: T.accent, color: "#fff", border: "none", padding: "8px 12px" }}
+                disabled={state === "sending" || !draft.trim()}
+                onClick={() => void sendLink()}
+              >
+                {state === "sending" ? t.sendingLink : t.sendLink}
+              </button>
+            </>
+          )}
+          <button
+            style={{ ...button, padding: "8px 12px" }}
+            onClick={() => {
+              setError("");
+              void signInWithGoogle().catch((nextError: unknown) =>
+                setError(nextError instanceof Error ? nextError.message : String(nextError))
+              );
+            }}
+          >
+            {t.googleSignIn}
+          </button>
+          {error && <div style={{ color: T.sevHi }}>{error}</div>}
+        </div>
+      )}
     </div>
   );
 }
@@ -1756,6 +1886,44 @@ export default function QuietReader() {
     direction: "previous" | "next" | "toc";
   } | null>(null);
 
+  // Sign-in: load the reader's saved settings once per account, then keep
+  // them in sync. Nothing is saved until the load finished, so a failed load
+  // never overwrites what is stored.
+  // 登录后先读取账号里的设置，读取成功后再自动保存修改。
+  const auth = useAuth();
+  const userId = auth.session?.user.id ?? null;
+  const [settingsLoadedFor, setSettingsLoadedFor] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSettingsLoadedFor(null);
+    if (!userId) return;
+    let active = true;
+    void getMe()
+      .then(({ settings }) => {
+        if (!active) return;
+        if (settings.readingLevel) setReadingLevel(settings.readingLevel);
+        if (settings.readingDifficulties !== undefined) setReadingDiff(settings.readingDifficulties);
+        if (settings.lang) setLang(settings.lang);
+        setSettingsLoadedFor(userId);
+      })
+      .catch(() => {
+        // Keep local values; settings sync stays off for this session.
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId || settingsLoadedFor !== userId) return;
+    const timer = window.setTimeout(() => {
+      void updateMySettings({ readingLevel, readingDifficulties: readingDiff, lang }).catch(() => {
+        // Best effort; the next change retries.
+      });
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [userId, settingsLoadedFor, readingLevel, readingDiff, lang]);
+
   // In-flight and finished preview requests, keyed by everything that affects
   // the result. Lets us start the next chapter's preview in the background
   // while the reader is still on the current one.
@@ -2027,6 +2195,15 @@ export default function QuietReader() {
         setHint={setNavHint}
       />
       {navHint && <NavHint message={navHint} onDismiss={() => setNavHint("")} />}
+      {screen === "setup" && (
+        <div style={{ position: "absolute", top: 12, left: 14, zIndex: 270 }}>
+          <AccountMenu
+            lang={lang}
+            ready={auth.ready}
+            email={auth.session ? auth.session.user.email ?? auth.session.user.id : null}
+          />
+        </div>
+      )}
       <div style={{ height: "100%" }}>
         {screen === "setup" && (
           <SetupScreen

@@ -78,3 +78,12 @@ model ReadingProgressRecord {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 }
+
+// Per-user settings. userId is the Supabase Auth user id (auth.users.id).
+model UserSettings {
+  userId       String   @id
+  email        String?
+  settingsJson String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

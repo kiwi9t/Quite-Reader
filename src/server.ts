@@ -38,6 +38,12 @@ import {
   type ReadingPreloadInput,
 } from "./workflow/readingWorkflow";
 import { resolveAllowedOrigin } from "./http/cors";
+import { isAuthConfigured, requireAuthUser } from "./http/auth";
+import {
+  getUserSettings,
+  updateUserSettings,
+  UserSettingsSchema,
+} from "./persistence/userRepository";
 
 // Initialize ALL providers that have API keys in .env.
 // This lets the frontend switch providers per-request without restarting.
@@ -93,8 +99,8 @@ function sendJson(
   res.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
     "Access-Control-Allow-Origin": allowedOrigin,
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": `Content-Type, ${USER_DEEPSEEK_KEY_HEADER}`,
+    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": `Content-Type, Authorization, ${USER_DEEPSEEK_KEY_HEADER}`,
     "Vary": "Origin",
     ...headers,
   });
@@ -166,7 +172,52 @@ const server = http.createServer(async (req, res) => {
           message: "Reading Assistant API is healthy.",
           llmProvider: activeProvider,
           availableProviders: allClients.availableProviders,
+          authEnabled: isAuthConfigured(),
         },
+        { "X-Request-Id": context.requestId }
+      );
+      return;
+    }
+
+    /**
+     * GET /api/me — the signed-in user and their saved settings.
+     * PUT /api/me/settings — merge fields into the saved settings.
+     *
+     * Both need `Authorization: Bearer <Supabase access token>`.
+     * 都需要带 Supabase 登录后的 access token。
+     */
+    if (req.method === "GET" && pathname === "/api/me") {
+      const user = await requireAuthUser(req);
+      sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          data: {
+            userId: user.userId,
+            email: user.email ?? null,
+            settings: await getUserSettings(user.userId),
+          },
+        },
+        { "X-Request-Id": context.requestId }
+      );
+      return;
+    }
+
+    if (req.method === "PUT" && pathname === "/api/me/settings") {
+      const user = await requireAuthUser(req);
+      const patch = UserSettingsSchema.parse(
+        await readJsonBodyWithLimit<unknown>(req, MAX_JSON_BODY_BYTES)
+      );
+      const settings = await updateUserSettings({
+        userId: user.userId,
+        email: user.email,
+        patch,
+      });
+      sendJson(
+        res,
+        200,
+        { ok: true, data: { settings } },
         { "X-Request-Id": context.requestId }
       );
       return;
