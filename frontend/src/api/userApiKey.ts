@@ -1,9 +1,10 @@
 // Stores the reader's own DeepSeek API key in this browser only.
-// By default the key lives in sessionStorage (cleared when the tab closes);
-// "remember on this device" moves it to localStorage.
+// "Remember on this device" (ticked by default) keeps it in localStorage so
+// readers enter it once per browser; unticking keeps it in sessionStorage
+// (cleared when the tab closes), e.g. on a shared computer.
 //
 // 只在当前浏览器保存用户自己的 DeepSeek API key。
-// 默认存于 sessionStorage（关闭标签页即清除）；勾选“在此设备记住”后存于 localStorage。
+// 默认勾选“在此设备记住”，存于 localStorage，每个浏览器只需填一次；取消勾选则存于 sessionStorage（关闭标签页即清除），适合公用电脑。
 
 const STORAGE_KEY = "quietReader.deepseekApiKey";
 
