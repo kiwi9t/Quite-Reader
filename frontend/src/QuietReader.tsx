@@ -81,7 +81,7 @@ const I18N = {
     apiKeyClear: "清除",
     apiKeyVerify: "测试 Key",
     apiKeyVerifying: "正在测试…",
-    apiKeyRemember: "在此设备记住（否则关闭标签页后清除）",
+    apiKeyRemember: "在此设备记住（公用电脑请取消勾选，关闭标签页后清除）",
     apiKeySaved: "已保存",
     apiKeyValid: "Key 有效",
     apiKeyNoBalance: "Key 有效，但账户余额不足",
@@ -142,7 +142,7 @@ const I18N = {
     apiKeyClear: "Clear",
     apiKeyVerify: "Test key",
     apiKeyVerifying: "Testing…",
-    apiKeyRemember: "Remember on this device (otherwise cleared when the tab closes)",
+    apiKeyRemember: "Remember on this device (untick on a shared computer to clear it when the tab closes)",
     apiKeySaved: "Saved",
     apiKeyValid: "Key is valid",
     apiKeyNoBalance: "Key is valid, but the account balance is insufficient",
@@ -463,7 +463,7 @@ function DeepSeekKeyPanel({
   serverHasKey: boolean;
 }) {
   const [draft, setDraft] = useState("");
-  const [remember, setRemember] = useState(storedKey?.remember ?? false);
+  const [remember, setRemember] = useState(storedKey?.remember ?? true);
   const [verifyState, setVerifyState] = useState<
     | { state: "idle" }
     | { state: "loading" }
