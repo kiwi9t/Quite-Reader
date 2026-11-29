@@ -1,12 +1,13 @@
 import { getEnv, loadEnvFile, requireEnv } from "../config/env";
 import { DeepSeekLLM } from "./deepseekLLM";
 import { GeminiLLM } from "./geminiLLM";
+import { LUMEN_DEFAULT_BASE_URL, LUMEN_DEFAULT_MODEL, LumenLLM } from "./lumenLLM";
 import { withLLMGuards } from "./guardedLLM";
 import { mockLLM } from "./mockLLM";
 import { OpenAILLM } from "./openaiLLM";
 import type { MinimalLLMClient } from "./types";
 
-export type LLMProvider = "mock" | "openai" | "gemini" | "deepseek";
+export type LLMProvider = "mock" | "openai" | "gemini" | "deepseek" | "lumen";
 
 export interface CreatedLLMClient {
   provider: LLMProvider;
@@ -80,6 +81,14 @@ export function createAllAvailableClients(): AvailableClients {
     );
   }
 
+  const lumenKey = getEnv("LUMEN_API_KEY");
+  if (lumenKey) {
+    clientMap.set(
+      "lumen",
+      withLLMGuards(createLumenLLM(lumenKey), { timeoutMs, maxPromptChars })
+    );
+  }
+
   const openaiKey = getEnv("OPENAI_API_KEY");
   if (openaiKey) {
     clientMap.set(
@@ -124,6 +133,18 @@ export function createDeepSeekLLM(apiKey: string): DeepSeekLLM {
 }
 
 /**
+ * Lumen (University of Illinois) client, OpenAI-compatible.
+ * Lumen（伊利诺伊大学）客户端，OpenAI 兼容接口。
+ */
+export function createLumenLLM(apiKey: string): LumenLLM {
+  return new LumenLLM({
+    apiKey,
+    model: getEnv("LUMEN_MODEL") ?? LUMEN_DEFAULT_MODEL,
+    baseUrl: getEnv("LUMEN_BASE_URL") ?? LUMEN_DEFAULT_BASE_URL,
+  });
+}
+
+/**
  * Legacy single-provider factory — kept for backward compatibility.
  * Prefer createAllAvailableClients() for new code.
  */
@@ -143,6 +164,7 @@ export function normalizeProvider(value: string | undefined): LLMProvider {
     value === "openai" ||
     value === "gemini" ||
     value === "deepseek" ||
+    value === "lumen" ||
     value === "mock"
   ) {
     return value;
