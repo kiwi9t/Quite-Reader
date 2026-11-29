@@ -5,16 +5,14 @@ import f from "./forms.module.css";
 import s from "./Settings.module.css";
 import { useApp } from "../app/AppContext";
 import { Button, ButtonLink, LanguageSelect, Segmented, TopBar } from "../components/ui";
-import type { EnglishLevel, ExplanationLanguage, NativeLanguage, ReadingGoal, UserSettings } from "../api/me";
+import type { EnglishLevel, NativeLanguage, ReadingGoal, UserSettings } from "../api/me";
 import { verifyDeepSeekKey } from "../api/providers";
 import { maskApiKey } from "../api/userApiKey";
 import { signOut } from "../auth/supabase";
-import { explanationLanguageOf } from "../lib/readerProfile";
 
 const NATIVES: NativeLanguage[] = ["zh", "es", "en", "other"];
 const LEVELS: EnglishLevel[] = ["a2b1", "b2", "c1"];
 const GOALS: ReadingGoal[] = ["fun", "exam", "vocabulary", "work"];
-const EXPLAIN: ExplanationLanguage[] = ["en", "es", "zh"];
 const PROVIDER_NAMES: Record<string, string> = {
   deepseek: "DeepSeek",
   lumen: "Lumen (Illinois)",
@@ -25,7 +23,7 @@ const PROVIDER_NAMES: Record<string, string> = {
 
 export function SettingsPage() {
   const app = useApp();
-  const { t, settings, updateSettings, isGuest, email, providers, provider, deepseekKey } = app;
+  const { t, settings, updateSettings, isGuest, email, providers, provider, deepseekKey, lang } = app;
   const navigate = useNavigate();
   const [savedFlash, setSavedFlash] = useState(false);
   const [score, setScore] = useState(settings.testScore ?? "");
@@ -66,22 +64,13 @@ export function SettingsPage() {
 
         <section className={s.section}>
           <div className={s.field}>
-            <span className={f.label}>{t.settings.explanationLanguage}</span>
-            <Segmented
-              label={t.settings.explanationLanguage}
-              value={explanationLanguageOf(settings)}
-              options={EXPLAIN.map((code) => ({ value: code, label: t.welcome.explain[code].label }))}
-              onChange={(value) => save({ explanationLanguage: value })}
-            />
-            <p className={f.muted}>{t.welcome.explain[explanationLanguageOf(settings)].hint}</p>
-          </div>
-          <div className={s.field}>
             <label className={f.label} htmlFor="settings-language">
-              {t.common.interfaceLanguage}
+              {t.settings.language}
             </label>
             <div>
               <LanguageSelect id="settings-language" />
             </div>
+            <p className={f.muted}>{t.welcome.explain[lang].hint}</p>
           </div>
         </section>
 

@@ -8,7 +8,7 @@ import { signInWithEmail, signInWithGoogle } from "../auth/supabase";
 import { toUiError, type UiError } from "../lib/errors";
 
 export function SignInPage() {
-  const { t, isGuest, auth, authAvailable, settings, settingsReady } = useApp();
+  const { t, isGuest, auth, authAvailable, settingsReady } = useApp();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
@@ -17,9 +17,9 @@ export function SignInPage() {
   // Coming back from the email link or Google: move on once signed in.
   useEffect(() => {
     if (auth.ready && !isGuest && settingsReady) {
-      navigate(settings.onboardedAt ? "/shelf" : "/welcome", { replace: true });
+      navigate("/shelf", { replace: true });
     }
-  }, [auth.ready, isGuest, settingsReady, settings.onboardedAt, navigate]);
+  }, [auth.ready, isGuest, settingsReady, navigate]);
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();

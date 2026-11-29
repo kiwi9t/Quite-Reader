@@ -14,7 +14,7 @@ import { SettingsPage } from "../pages/Settings";
 
 /** Pages that need a reading profile first. Guests are welcome. */
 function NeedsProfile({ children }: { children: ReactNode }) {
-  const { settingsReady, settings, t } = useApp();
+  const { settingsReady, settings, isGuest, t } = useApp();
   if (!settingsReady) {
     return (
       <div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, color: "var(--muted)" }}>
@@ -22,7 +22,7 @@ function NeedsProfile({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (needsOnboarding(settings)) return <Navigate to="/welcome" replace />;
+  if (needsOnboarding(settings, isGuest)) return <Navigate to="/welcome" replace />;
   return <>{children}</>;
 }
 

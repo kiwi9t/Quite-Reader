@@ -41,8 +41,8 @@ export function BookPage() {
   const [summary, setSummary] = useState("");
 
   const request = useMemo(
-    () => ({ userInput: buildUserInput(settings), explanationLanguage: explanationLanguageOf(settings) }),
-    [settings]
+    () => ({ userInput: buildUserInput(settings), explanationLanguage: explanationLanguageOf(lang) }),
+    [settings, lang]
   );
 
   useEffect(() => {
@@ -57,7 +57,7 @@ export function BookPage() {
           return;
         }
         setBook(loaded);
-        const p = await loadProgress(bookId, loaded);
+        const p = await loadProgress(bookId, loaded, lang);
         if (!active) return;
         setProgress(p);
         setSummary(p.safePreviousSummary);
@@ -69,7 +69,7 @@ export function BookPage() {
     };
     // t only formats errors
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookId, isGuest, navigate]);
+  }, [bookId, isGuest, navigate, lang]);
 
   const chapters = useMemo(() => (book ? readableChapters(book) : []), [book]);
   const requested = Number(params.get("ch"));

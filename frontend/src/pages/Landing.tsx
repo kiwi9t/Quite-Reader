@@ -108,7 +108,7 @@ function Demo() {
 export function LandingPage() {
   const { t, lang, setLang, isGuest, auth, settings } = useApp();
   const signedIn = auth.ready && !isGuest;
-  const startTo = signedIn ? (settings.onboardedAt ? "/shelf" : "/welcome") : "/signin";
+  const startTo = signedIn ? "/shelf" : "/signin";
 
   return (
     <div className={styles.root}>

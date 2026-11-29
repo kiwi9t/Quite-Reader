@@ -159,7 +159,7 @@ export const zh: Messages = {
     title: "设置",
     profile: "阅读资料",
     profileSub: "用来挑选和解释单词。修改后，对之后准备的章节生效。",
-    explanationLanguage: "释义语言",
+    language: "界面和释义语言",
     nativeLanguage: "最熟悉的语言",
     level: "英文阅读水平",
     score: "考试成绩",

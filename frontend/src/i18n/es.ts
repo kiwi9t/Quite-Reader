@@ -159,7 +159,7 @@ export const es: Messages = {
     title: "Ajustes",
     profile: "Perfil de lectura",
     profileSub: "Se usa para elegir y explicar palabras. Los cambios se aplican a los capítulos que prepares después.",
-    explanationLanguage: "Explicaciones en",
+    language: "Idioma de la app y de las explicaciones",
     nativeLanguage: "Idioma que dominas mejor",
     level: "Nivel de lectura en inglés",
     score: "Nota de examen",

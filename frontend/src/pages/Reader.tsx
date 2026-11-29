@@ -30,6 +30,9 @@ interface Mark {
 }
 
 const STATUSES: WordStatus[] = ["known", "fuzzy", "forgot"];
+
+/** Word marks are keyed by the word, so they carry across explanation languages. */
+const keyOf = (mark: Mark) => mark.text.toLowerCase();
 const SEVERITY_ORDER: Record<Severity, number> = { high: 0, medium: 1, low: 2 };
 
 export function ReaderPage() {
@@ -48,8 +51,8 @@ export function ReaderPage() {
   const restoreTo = useRef<number | null>(null);
 
   const request = useMemo(
-    () => ({ userInput: buildUserInput(settings), explanationLanguage: explanationLanguageOf(settings) }),
-    [settings]
+    () => ({ userInput: buildUserInput(settings), explanationLanguage: explanationLanguageOf(lang) }),
+    [settings, lang]
   );
 
   useEffect(() => {
@@ -64,7 +67,7 @@ export function ReaderPage() {
       setBook(loaded);
       const [found, progress] = await Promise.all([
         findPrepared(bookId, chapterIndex, request),
-        loadProgress(bookId, loaded),
+        loadProgress(bookId, loaded, lang),
       ]);
       if (!active) return;
       if (!found) return navigate(`/book/${bookId}?ch=${chapterIndex}`, { replace: true });
@@ -86,7 +89,7 @@ export function ReaderPage() {
 
   const marks = useMemo(() => (prepared ? collectMarks(prepared) : []), [prepared]);
   const selected = marks.find((m) => m.id === selectedId) ?? null;
-  const knownCount = marks.filter((m) => status[m.id] === "known").length;
+  const knownCount = marks.filter((m) => status[keyOf(m)] === "known").length;
 
   // Restore the reading position once the text is on the page.
   useEffect(() => {
@@ -143,8 +146,8 @@ export function ReaderPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const setWordStatus = (id: string, value: WordStatus) => {
-    const nextStatus = { ...status, [id]: value };
+  const setWordStatus = (key: string, value: WordStatus) => {
+    const nextStatus = { ...status, [key]: value };
     setStatus(nextStatus);
     void saveWords(bookId, chapterIndex, nextStatus).catch(() => {});
   };
@@ -170,7 +173,7 @@ export function ReaderPage() {
   const title = chapter.title || t.common.chapterN(chapter.index);
 
   const detail = selected && (
-    <WordDetail mark={selected} status={status[selected.id]} onStatus={(v) => setWordStatus(selected.id, v)} />
+    <WordDetail mark={selected} status={status[keyOf(selected)]} onStatus={(v) => setWordStatus(keyOf(selected), v)} />
   );
 
   const list = (
@@ -187,8 +190,8 @@ export function ReaderPage() {
             }}
           >
             <span className={s.listWord}>{m.text}</span>
-            <span className={s.listStatus} data-status={status[m.id] ?? "none"}>
-              {status[m.id] ? t.reader.status[status[m.id]] : ""}
+            <span className={s.listStatus} data-status={status[keyOf(m)] ?? "none"}>
+              {status[keyOf(m)] ? t.reader.status[status[keyOf(m)]] : ""}
             </span>
           </button>
         </li>

@@ -6,18 +6,16 @@ import { useApp } from "../app/AppContext";
 import { Button, ErrorNote, TopBar } from "../components/ui";
 import type {
   EnglishLevel,
-  ExplanationLanguage,
   NativeLanguage,
   ReadingGoal,
   UiLanguage,
 } from "../api/me";
 import { toUiError, type UiError } from "../lib/errors";
-import { explanationLanguageOf } from "../lib/readerProfile";
 
 const NATIVES: NativeLanguage[] = ["zh", "es", "en", "other"];
 const LEVELS: EnglishLevel[] = ["a2b1", "b2", "c1"];
 const GOALS: ReadingGoal[] = ["fun", "exam", "vocabulary", "work"];
-const TOTAL = 3;
+const TOTAL = 2;
 
 export function WelcomePage() {
   const { t, settings, updateSettings, setLang, lang } = useApp();
@@ -27,7 +25,6 @@ export function WelcomePage() {
   const [level, setLevel] = useState<EnglishLevel | undefined>(settings.englishLevel ?? "b2");
   const [score, setScore] = useState(settings.testScore ?? settings.readingLevel ?? "");
   const [goals, setGoals] = useState<ReadingGoal[]>(settings.goals ?? ["fun"]);
-  const [explain, setExplain] = useState<ExplanationLanguage | undefined>(settings.explanationLanguage);
   const [difficulties, setDifficulties] = useState(settings.readingDifficulties ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<UiError | null>(null);
@@ -38,10 +35,6 @@ export function WelcomePage() {
     if ((value === "zh" || value === "es" || value === "en") && value !== lang) setLang(value as UiLanguage);
   };
 
-  const explainChoice = explain ?? explanationLanguageOf({ nativeLanguage: native });
-  const explainOptions: ExplanationLanguage[] =
-    native === "es" ? ["en", "es", "zh"] : native === "zh" ? ["en", "zh", "es"] : ["en", "es", "zh"];
-
   const finish = async () => {
     setSaving(true);
     setError(null);
@@ -51,7 +44,7 @@ export function WelcomePage() {
         englishLevel: level,
         testScore: score.trim() || undefined,
         goals,
-        explanationLanguage: explainChoice,
+        explanationLanguage: lang,
         readingDifficulties: difficulties.trim() || undefined,
         onboardedAt: new Date().toISOString(),
       });
@@ -142,27 +135,6 @@ export function WelcomePage() {
                   );
                 })}
               </div>
-            </fieldset>
-          </section>
-        )}
-
-        {step === 3 && (
-          <section className={`${f.head} ${f.stepIn}`} key="s3" style={{ gap: 28 }}>
-            <div className={f.head}>
-              <h1 className={f.title}>{t.welcome.explainTitle}</h1>
-              <p className={f.lead}>{t.welcome.explainSub}</p>
-            </div>
-            <fieldset className={f.fieldset}>
-              <legend className="visually-hidden">{t.welcome.explainTitle}</legend>
-              {explainOptions.map((code) => (
-                <label key={code} className={f.option}>
-                  <input type="radio" name="explain" checked={explainChoice === code} onChange={() => setExplain(code)} />
-                  <span className={f.optionText}>
-                    <span className={f.optionLabel}>{t.welcome.explain[code].label}</span>
-                    <span className={f.optionHint}>{t.welcome.explain[code].hint}</span>
-                  </span>
-                </label>
-              ))}
             </fieldset>
             <div className={f.field}>
               <label htmlFor="welcome-difficulties" className={f.label}>

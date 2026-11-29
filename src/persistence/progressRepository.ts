@@ -65,20 +65,39 @@ export async function updateBookProgress(
   });
 }
 
-export async function getChapterState(userId: string, bookId: string, chapterIndex: number) {
+type PreviewMap = Record<string, unknown>;
+
+/** Language a saved preview was written in. Previews from before languages existed are Chinese. */
+function previewLanguage(preview: unknown): string {
+  const lang = (preview as { explanationLanguage?: unknown } | null)?.explanationLanguage;
+  return typeof lang === "string" ? lang : "zh";
+}
+
+/**
+ * A chapter's saved state. With `lang`, the preview is the one prepared in
+ * that explanation language (or null), so switching languages back and forth
+ * never prepares a chapter twice. 按讲解语言取已生成的预览，来回切换不重复生成。
+ */
+export async function getChapterState(userId: string, bookId: string, chapterIndex: number, lang?: string) {
   const row = await prisma.userChapterState.findUnique({
     where: { userId_bookId_chapterIndex: { userId, bookId, chapterIndex } },
   });
+  const latest = row?.previewJson ? (JSON.parse(row.previewJson) as unknown) : null;
+  const byLang = row?.previewsJson ? (JSON.parse(row.previewsJson) as PreviewMap) : {};
+  const preview = !lang
+    ? latest
+    : byLang[lang] ?? (latest && previewLanguage(latest) === lang ? latest : null);
   return {
     userInput: row?.userInputJson ? (JSON.parse(row.userInputJson) as unknown) : null,
-    preview: row?.previewJson ? (JSON.parse(row.previewJson) as unknown) : null,
+    preview,
     wordStatus: row?.wordStatusJson ? (JSON.parse(row.wordStatusJson) as WordStatusMap) : {},
   };
 }
 
 /**
- * Save the generated preview for a chapter (replaces an older one). Word marks
- * are cleared because they refer to the old preview's vocabulary ids.
+ * Save the generated preview for a chapter. It becomes the latest one and is
+ * kept alongside previews in other explanation languages. Word marks are kept:
+ * they are keyed by the word itself, so they apply in every language.
  */
 export async function saveChapterPreview(params: {
   userId: string;
@@ -88,10 +107,20 @@ export async function saveChapterPreview(params: {
   preview: unknown;
 }): Promise<void> {
   const { userId, bookId, chapterIndex } = params;
+  const existing = await prisma.userChapterState.findUnique({
+    where: { userId_bookId_chapterIndex: { userId, bookId, chapterIndex } },
+    select: { previewJson: true, previewsJson: true },
+  });
+  const byLang: PreviewMap = existing?.previewsJson ? JSON.parse(existing.previewsJson) : {};
+  if (existing?.previewJson) {
+    const older = JSON.parse(existing.previewJson) as unknown;
+    byLang[previewLanguage(older)] ??= older;
+  }
+  byLang[previewLanguage(params.preview)] = params.preview;
   const data = {
     userInputJson: JSON.stringify(params.userInput),
     previewJson: JSON.stringify(params.preview),
-    wordStatusJson: null,
+    previewsJson: JSON.stringify(byLang),
   };
   await prisma.userChapterState.upsert({
     where: { userId_bookId_chapterIndex: { userId, bookId, chapterIndex } },

@@ -36,10 +36,10 @@ export async function loadBook(bookId: string): Promise<ParsedBook | null> {
   return openMyBook(bookId);
 }
 
-export async function loadProgress(bookId: string, book: ParsedBook): Promise<BookProgressView> {
+export async function loadProgress(bookId: string, book: ParsedBook, lang: string): Promise<BookProgressView> {
   if (bookId === GUEST_BOOK_ID) {
     const progress = await guestStore.getProgress();
-    return { ...progress, prepared: await guestStore.preparedChapters(book) };
+    return { ...progress, prepared: await guestStore.preparedChapters(book, lang) };
   }
   const progress = await getBookProgress(bookId);
   return {
@@ -58,29 +58,29 @@ export async function saveProgress(
   await updateBookProgress(bookId, patch);
 }
 
-/** A key for "who was this prepared for": a profile or language change prepares again. */
-function readerKey(request: Pick<ReadingPreloadRequest, "userInput" | "explanationLanguage">): string {
-  return JSON.stringify([request.explanationLanguage ?? "zh", request.userInput.testScore, request.userInput.selfReportedDifficulties]);
+/** Which explanation language a request asks for (older previews are Chinese). */
+function languageOf(request: Pick<ReadingPreloadRequest, "explanationLanguage">): string {
+  return request.explanationLanguage ?? "zh";
 }
 
-/** The prepared overview for this reader, if there is one. Never calls the model. */
+/**
+ * The prepared overview for this chapter, if there is one in the reader's
+ * explanation language. Never calls the model: a chapter prepared once is
+ * reused even after small profile changes, to save tokens.
+ * 已生成过的章节直接复用（只要讲解语言相同），不再调用模型。
+ */
 export async function findPrepared(
   bookId: string,
   chapterIndex: number,
   request: Pick<ReadingPreloadRequest, "userInput" | "explanationLanguage">
 ): Promise<PreparedChapter | null> {
-  if (bookId === GUEST_BOOK_ID) {
-    const saved = await guestStore.getChapter(chapterIndex);
-    return saved && saved.readerKey === readerKey(request) ? saved : null;
-  }
-  const saved = await getChapterState(bookId, chapterIndex);
-  if (!saved.preview) return null;
-  const sameLanguage = (saved.preview.explanationLanguage ?? "zh") === (request.explanationLanguage ?? "zh");
-  const input = saved.userInput as { testScore?: string; selfReportedDifficulties?: string[] } | null;
-  const sameReader =
-    input?.testScore === request.userInput.testScore &&
-    JSON.stringify(input?.selfReportedDifficulties ?? []) === JSON.stringify(request.userInput.selfReportedDifficulties);
-  return sameLanguage && sameReader ? { preview: saved.preview, wordStatus: saved.wordStatus } : null;
+  const saved =
+    bookId === GUEST_BOOK_ID
+      ? await guestStore.getChapter(chapterIndex, languageOf(request))
+      : await getChapterState(bookId, chapterIndex, languageOf(request));
+  if (!saved?.preview) return null;
+  if ((saved.preview.explanationLanguage ?? "zh") !== languageOf(request)) return null;
+  return { preview: saved.preview, wordStatus: saved.wordStatus ?? {} };
 }
 
 /** Ask the model to prepare a chapter. Signed-in previews are saved by the server. */
@@ -112,11 +112,12 @@ export async function prepareChapter(params: {
       bookId: bookId === GUEST_BOOK_ID ? undefined : bookId,
     }
   );
-  const prepared = { preview, wordStatus: {} };
   if (bookId === GUEST_BOOK_ID) {
-    await guestStore.setChapter(chapter.index, { ...prepared, readerKey: readerKey(request) });
+    await guestStore.setChapter(chapter.index, languageOf(request), { preview, wordStatus: {}, readerKey: languageOf(request) });
   }
-  return prepared;
+  // Word marks survive a new preview, so read back whatever the reader marked before.
+  const saved = await findPrepared(bookId, chapter.index, request).catch(() => null);
+  return { preview, wordStatus: saved?.wordStatus ?? {} };
 }
 
 export async function saveWords(

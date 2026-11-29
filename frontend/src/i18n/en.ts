@@ -159,7 +159,7 @@ export const en = {
     title: "Settings",
     profile: "Reading profile",
     profileSub: "Used to choose and explain words. Changes apply to chapters you prepare next.",
-    explanationLanguage: "Explanations in",
+    language: "Language for the app and word explanations",
     nativeLanguage: "Language you know best",
     level: "English reading level",
     score: "Test score",
