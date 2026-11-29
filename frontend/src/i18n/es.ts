@@ -32,11 +32,6 @@ export const es: Messages = {
     ctaSignedIn: "Abrir mi estantería",
     fileTypes: "EPUB, TXT o Markdown",
     tryGuest: "Probar sin cuenta",
-    features: [
-      "Solo las palabras que importan en este capítulo, elegidas para tu nivel.",
-      "Explicaciones en inglés sencillo, español o chino.",
-      "Tu estantería y tu progreso te siguen en cualquier dispositivo.",
-    ],
     exampleSource: "The Lantern Room, capítulo 1",
     exampleWordType: "adjetivo",
     exampleGloss: "De latón, un metal dorado. Aquí indica que la lámpara es antigua.",

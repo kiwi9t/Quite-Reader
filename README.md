@@ -1,82 +1,60 @@
 # Quiet Reader
 
-Quiet Reader is a pre-reading assistant for people reading English books as a second language.
+Quiet Reader is a pre-reading companion for people reading English books as a second language.
 
-Upload an EPUB, TXT, or Markdown book, choose a chapter, and Quiet Reader prepares a short spoiler-safe preview before you read: vocabulary cards, useful background context, and explanations adapted to the reader's English level.
+Upload an English book. Before each chapter, Quiet Reader picks the few words and bits of background that would actually stop you, explains them at your level, and never spoils the plot. Then you read the chapter with those words marked in the text.
 
-Quiet Reader 是一个面向英语二语读者的章节预习助手。上传书籍，选择章节，它会在你正式阅读前生成词汇卡片、无剧透背景知识和个性化解释。
-
----
-
-## Why This Exists
-
-Reading a novel in another language is often interrupted by dictionary lookups. One unknown word is fine; dozens of them break the rhythm.
-
-Quiet Reader tries to move that friction before the reading session. Instead of explaining every difficult-looking word, it focuses on the words and context that are most likely to block comprehension in this specific chapter, for this specific reader.
+Quiet Reader 是一个面向英语二语读者的章节预读助手。上传英文书，每章开读前，它会挑出真正会卡住你的几个词和背景知识，按你的水平解释，并且不剧透。读的时候这些词会在正文里标出来。
 
 ---
 
 ## Features
 
-- Upload and parse `.epub`, `.txt`, and `.md` books
-- Auto-split books into chapters
-- Generate personalized vocabulary cards from chapter context
-- Provide spoiler-safe background knowledge for the current chapter
-- Adapt explanations to the reader's level, test score, and self-reported difficulties
-- Cache parsed books and agent outputs with SQLite + Prisma
-- Switch between `mock`, OpenAI, Gemini, and DeepSeek providers
-- Readers can bring their own DeepSeek API key (stored only in their browser)
-- React/Vite frontend with a TypeScript Node API backend
+- **Landing page** that explains the product, with an animated example of key words in a page.
+- **Three-step welcome**: native language, English level (with optional test score) and reading goals, and explanation language. Saved to the account, or to the browser for guests.
+- **Bookshelf** with EPUB covers (a generated cover for TXT and Markdown), a "Continue reading" card and per-book progress.
+- **Chapter overview**: the chapter list, a 30-second spoiler-free preview, key words sorted hardest first, and background notes.
+- **Reader**: key words marked in the text, a word panel to mark each one as known, not sure or review, saved scroll position, night mode, and a bottom sheet on phones.
+- **Three interface languages**: English, Español and 中文.
+- **Three explanation languages**: simple English (English-English, like a learner's dictionary), Spanish or Chinese.
+- **Guest mode**: try it without an account with one book of up to 5 MB, kept in the browser.
+- **Providers**: `mock`, OpenAI, Gemini and DeepSeek. Readers can bring their own DeepSeek key.
 
----
-
-## Demo Flow
-
-1. Enter your English level or test score.
-2. Upload a book file.
-3. Select the chapter you are about to read.
-4. Generate a pre-reading preview.
-5. Read vocabulary cards and background context before opening the chapter.
-
-The `mock` provider works without an API key, so you can try the full UI locally before connecting a real LLM.
+The `mock` provider needs no API key, so the whole app can be tried locally.
 
 ---
 
 ## Architecture
 
-Quiet Reader runs a sequential three-agent workflow:
-
 ```text
-User input + chapter text
-        |
+frontend/ (React + Vite, deployed on Vercel)
+        |  REST + Supabase access token
         v
-UserProfilerAgent
-Builds a language profile from the reader's level and difficulties.
+src/ (Node + TypeScript API, deployed on Render)
         |
-        v
-ParserAnalyzerAgent
-Finds chapter-specific words that are likely to block comprehension.
-        |
-        v
-NonSpoilerContextAgent
-Generates helpful background context without revealing future plot.
-        |
-        v
-Vocabulary cards + spoiler-safe preview
+        +--> LLM provider (mock / OpenAI / Gemini / DeepSeek)
+        +--> Postgres (Supabase) through Prisma
 ```
 
-The backend stores reusable results in SQLite. Repeated requests for the same chapter and reader profile can return from cache instead of calling the LLM again.
+Preparing a chapter runs three agents in order:
 
----
+```text
+Reader profile + chapter text
+        |
+        v
+UserProfilerAgent       builds a language profile from level, goals and difficulties
+        |
+        v
+ParserAnalyzerAgent     finds the words in this chapter most likely to block comprehension
+        |
+        v
+NonSpoilerContextAgent  adds background without revealing later plot
+        |
+        v
+Preview: key words, background, inline notes
+```
 
-## Tech Stack
-
-- **Frontend:** React, Vite, TypeScript
-- **Backend:** Node.js, TypeScript, native HTTP server
-- **Database/cache:** SQLite, Prisma, `better-sqlite3`
-- **Validation:** Zod
-- **LLM providers:** mock, OpenAI, Gemini, DeepSeek
-- **Book ingestion:** EPUB, TXT, Markdown
+Each agent writes its explanations in the requested `explanationLanguage` (`en`, `es` or `zh`). Results are cached in Postgres, so the same chapter for the same reader profile and language doesn't call the model again.
 
 ---
 
@@ -84,23 +62,30 @@ The backend stores reusable results in SQLite. Repeated requests for the same ch
 
 ```text
 .
-├── src/
-│   ├── agents/          # Three-agent reading workflow
-│   ├── config/          # Environment loading
-│   ├── http/            # Request parsing, errors, logging, rate limiting
-│   ├── ingestion/       # EPUB/TXT/Markdown parsing
-│   ├── llm/             # Provider clients and structured output helpers
-│   ├── persistence/     # Prisma client and cache repository
-│   ├── presenters/      # API response shaping
-│   ├── schemas/         # Zod schemas
-│   ├── workflow/        # Workflow orchestration
-│   └── server.ts        # API entry point
-├── frontend/            # React/Vite web app
-├── prisma/              # Prisma schema
-├── .env.example         # Local environment template
-├── .env.cloud.example   # Cloud deployment environment template
-├── railway.json         # Railway backend deployment config
-└── package.json
+├── src/                     # API
+│   ├── agents/              # The three agents and output-language prompts
+│   ├── config/              # Environment loading
+│   ├── http/                # Request parsing, Supabase auth, errors, logging, rate limiting
+│   ├── ingestion/           # EPUB / TXT / Markdown parsing, EPUB covers
+│   ├── llm/                 # Provider clients, mock LLM, structured output
+│   ├── persistence/         # Prisma client, initDb, repositories
+│   ├── presenters/          # API response shaping
+│   ├── schemas/             # Zod schemas
+│   ├── workflow/            # Workflow orchestration and caching
+│   └── server.ts            # API entry point
+├── frontend/
+│   └── src/
+│       ├── app/             # Routes and app-wide state (account, settings, theme)
+│       ├── pages/           # Landing, SignIn, Welcome, Shelf, Book, Reader, Settings
+│       ├── components/      # Shared UI
+│       ├── i18n/            # en / es / zh interface text
+│       ├── lib/             # Guest storage, book source, reader profile, covers
+│       └── api/             # API client
+├── prisma/schema.prisma
+├── render.yaml              # Render blueprint for the API
+├── Dockerfile
+├── .env.example             # Local development
+└── .env.cloud.example       # Render + Vercel template
 ```
 
 ---
@@ -110,7 +95,7 @@ The backend stores reusable results in SQLite. Repeated requests for the same ch
 ### Requirements
 
 - Node.js 20 or newer
-- npm
+- PostgreSQL 14 or newer (a local server or a Supabase project)
 
 ### 1. Install dependencies
 
@@ -119,55 +104,36 @@ npm install
 npm --prefix frontend install
 ```
 
-### 2. Create local environment file
+### 2. Configure the backend
 
 ```bash
 cp .env.example .env
 ```
 
-For a no-key local demo:
+For a no-key local demo, keep `LLM_PROVIDER=mock` and point `DATABASE_URL` at your Postgres:
 
 ```env
 LLM_PROVIDER=mock
-DATABASE_URL="file:./prisma/dev.db"
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/quiet_reader"
 PORT=3000
 ```
 
-To use a real provider, set `LLM_PROVIDER` to `openai`, `gemini`, or `deepseek`, then add the matching API key.
-
-DeepSeek can also run without a server key: pick DeepSeek in the app and enter your own API key. See [Bring your own DeepSeek key](#bring-your-own-deepseek-key).
-
-### 3. Initialize SQLite
+### 3. Create the tables
 
 ```bash
 npm run db:push
 ```
 
-### 4. Start the backend
+This generates the Prisma client and runs `initDb`, which creates or upgrades the tables in place (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`). The same step runs on every deploy.
+
+### 4. Start the API and the app
 
 ```bash
-npm run server
+npm run server                    # http://localhost:3000
+npm --prefix frontend run dev     # http://localhost:5173
 ```
 
-The API runs at:
-
-```text
-http://localhost:3000
-```
-
-### 5. Start the frontend
-
-In a second terminal:
-
-```bash
-npm --prefix frontend run dev
-```
-
-The app runs at:
-
-```text
-http://localhost:5173
-```
+Without the Supabase variables, sign-in is hidden and the app runs in guest mode.
 
 ---
 
@@ -175,195 +141,113 @@ http://localhost:5173
 
 ### Backend
 
-```env
-LLM_PROVIDER=mock
-DATABASE_URL="file:./prisma/dev.db"
-PORT=3000
-ALLOWED_ORIGIN=http://localhost:5173
-
-MAX_JSON_BODY_BYTES=256000
-MAX_UPLOAD_BYTES=20971520
-RATE_LIMIT_MAX_REQUESTS=60
-RATE_LIMIT_WINDOW_MS=60000
-LLM_TIMEOUT_MS=45000
-LLM_MAX_PROMPT_CHARS=90000
-LLM_STRUCTURED_MAX_ATTEMPTS=3
-
-OPENAI_API_KEY=your_openai_api_key_here
-OPENAI_MODEL=gpt-5-mini
-
-GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
-
-DEEPSEEK_API_KEY=your_deepseek_api_key_here
-DEEPSEEK_MODEL=deepseek-v4-flash
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-```
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | | Postgres connection string. On Supabase use the Session pooler. |
+| `LLM_PROVIDER` | `mock` | Server default: `mock`, `openai`, `gemini` or `deepseek`. |
+| `PORT` | `3000` | |
+| `ALLOWED_ORIGIN` | | Comma-separated. `*` wildcards are allowed for Vercel previews. |
+| `SUPABASE_URL` | | Turns on sign-in. |
+| `SUPABASE_JWT_SECRET` | | Only for projects that still use the legacy HS256 secret. |
+| `MAX_UPLOAD_BYTES` | `20971520` | Upload limit for signed-in readers (20 MB). |
+| `MAX_GUEST_UPLOAD_BYTES` | `5242880` | Upload limit for guests (5 MB). |
+| `MAX_SHELF_BOOKS` | `50` | Books per reader. |
+| `MAX_JSON_BODY_BYTES` | `256000` | |
+| `RATE_LIMIT_MAX_REQUESTS` / `RATE_LIMIT_WINDOW_MS` | `60` / `60000` | |
+| `LLM_TIMEOUT_MS` | `45000` | |
+| `LLM_MAX_PROMPT_CHARS` | `90000` | |
+| `LLM_STRUCTURED_MAX_ATTEMPTS` | `3` | |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | | |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | | |
+| `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`, `DEEPSEEK_BASE_URL` | | Leave the key unset on a public deployment so readers use their own. |
 
 ### Frontend
 
-```env
-VITE_API_BASE_URL=http://localhost:3000
-```
-
-Only variables prefixed with `VITE_` are exposed to the frontend build.
+| Variable | Notes |
+| --- | --- |
+| `VITE_API_BASE_URL` | The API URL, e.g. `http://localhost:3000`. |
+| `VITE_SUPABASE_URL` | Supabase project URL. Leave empty to hide sign-in. |
+| `VITE_SUPABASE_ANON_KEY` | Supabase anon or publishable key. |
 
 ---
 
 ## Scripts
 
-### Backend
-
 ```bash
-npm run db:generate   # Generate Prisma client
-npm run db:push       # Generate Prisma client and initialize SQLite tables
-npm run server        # Start the API in development
-npm run start         # Cloud start command: init DB, then start API
-npm run typecheck     # Run TypeScript checks
-```
+npm run server        # API in development (tsx)
+npm run db:push       # Prisma client + create/upgrade tables
+npm run build         # Bundle the API to dist/
+npm run start:prod    # initDb, then the bundled API (used by the Dockerfile)
+npm run typecheck     # TypeScript checks for the API
 
-### Frontend
-
-```bash
-npm --prefix frontend run dev       # Start Vite dev server
-npm --prefix frontend run build     # Build production frontend
-npm --prefix frontend run preview   # Preview production build locally
+npm --prefix frontend run dev       # Vite dev server
+npm --prefix frontend run build     # Type-check and build the app
 ```
 
 ---
 
 ## API Overview
 
+Routes under `/api/me` need `Authorization: Bearer <Supabase access token>`.
+
 | Method | Path | Description |
 | --- | --- | --- |
-| `GET` | `/health` | Check API health and configured LLM providers |
-| `GET` | `/api/providers` | List available LLM providers |
-| `POST` | `/api/providers/active` | Change the default provider for the running server |
-| `POST` | `/api/providers/deepseek/verify` | Check the reader's DeepSeek key (balance endpoint, no tokens used) |
-| `GET` | `/api/limits` | Return upload, body, and rate limits |
-| `GET` | `/api/cache/stats` | Return cache statistics |
-| `POST` | `/api/book/upload?filename=<name>` | Upload and parse a book file |
-| `POST` | `/api/reading/preload?provider=<provider>` | Generate vocabulary cards and spoiler-safe preview |
-| `GET` | `/api/me` | Signed-in user and saved settings (needs `Authorization: Bearer <token>`) |
-| `PUT` | `/api/me/settings` | Save reading level, difficulties, and language (signed in) |
-| `GET` | `/api/me/books` | The signed-in reader's bookshelf |
-| `GET` | `/api/me/books/:id` | Open a book from the shelf (chapters included) |
-| `DELETE` | `/api/me/books/:id` | Remove a book from the reader's shelf (the shared copy stays) |
-| `GET` / `PUT` | `/api/me/books/:id/progress` | Current chapter and previous-summary for a shelf book |
-| `GET` | `/api/me/books/:id/chapters/:index` | Saved preview and vocabulary marks for one chapter |
-| `PUT` | `/api/me/books/:id/chapters/:index/words` | Save vocabulary marks (known / fuzzy / forgot) |
-
----
-
-## Bring Your Own DeepSeek Key
-
-Readers can use their own DeepSeek account instead of the server owner's:
-
-1. Choose **DeepSeek** in the setup screen.
-2. Paste a key from [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys), then **Save**. **Test key** checks it against DeepSeek's balance endpoint without spending tokens.
-3. Generate a preview as usual.
-
-How the key is handled:
-
-- It is stored only in the reader's browser: `sessionStorage` by default (cleared when the tab closes), or `localStorage` if "remember on this device" is ticked.
-- It is sent to the backend in the `X-DeepSeek-Api-Key` header with each preview request, used for that request's DeepSeek calls, and not logged, cached, or written to the database.
-- A user key takes priority over `DEEPSEEK_API_KEY`. If the server has no key and the reader has not entered one, DeepSeek requests are rejected.
-- Serve the frontend and backend over HTTPS in production so the key is encrypted in transit.
-
-On a public deployment, leave `DEEPSEEK_API_KEY` unset so every reader pays with their own key.
-
-Choosing a provider in the app is now per browser (sent as `?provider=` with each request); it no longer changes the server default for other readers.
+| `GET` | `/health` | API health and configured providers |
+| `GET` | `/api/providers` | Available providers and which accept a reader's own key |
+| `POST` | `/api/providers/deepseek/verify` | Check a reader's DeepSeek key (balance endpoint, no tokens used) |
+| `GET` | `/api/limits` | Upload, body and rate limits, including `maxGuestUploadBytes` |
+| `POST` | `/api/book/upload?filename=<name>` | Upload and parse a book. Signed in, it also goes on the shelf. |
+| `POST` | `/api/reading/preload?provider=<p>&bookId=<id>` | Prepare a chapter. The body takes `explanationLanguage` (`en`, `es`, `zh`). With `bookId`, the result is saved for the reader. |
+| `GET` | `/api/me` | Signed-in user and settings |
+| `PUT` | `/api/me/settings` | Interface language, native language, level, test score, goals, explanation language, provider |
+| `GET` | `/api/me/books` | Bookshelf, with `hasCover`, current chapter and chapter progress |
+| `GET` / `DELETE` | `/api/me/books/:id` | Open a book, or remove it from the shelf |
+| `GET` | `/api/me/books/:id/cover` | The book's EPUB cover image |
+| `GET` / `PUT` | `/api/me/books/:id/progress` | Current chapter, progress in it (0 to 1), and the earlier-chapters summary |
+| `GET` | `/api/me/books/:id/chapters/:index` | Saved preview and word marks for a chapter |
+| `PUT` | `/api/me/books/:id/chapters/:index/words` | Save word marks (`known`, `fuzzy`, `forgot`) |
 
 ---
 
 ## Sign In (Supabase Auth)
 
-Sign-in is optional: without it the app works exactly as before. When it is set up, readers can sign in with an emailed link or with Google, and their reading level, difficulties, and interface language are saved to their account. Books they upload go on their bookshelf, so they can open them later without uploading again (up to `MAX_SHELF_BOOKS`, default 50, per reader). For books on the shelf, the app also remembers the last chapter, the previous-chapters summary, every generated preview (reopened without another LLM call while the reading level is unchanged), and the vocabulary marks. Pass `?bookId=` to `/api/reading/preload` to save a preview.
+Sign-in is optional. Guests can read one book of up to 5 MB, saved only in their browser. Signed-in readers get a bookshelf, and their settings, progress, prepared chapters and word marks follow them to any device.
 
-How it fits together:
-
-- The frontend signs in with Supabase Auth (`@supabase/supabase-js`) and sends the access token as `Authorization: Bearer <token>` with every API request.
-- The backend verifies the token itself against the project's signing keys (`SUPABASE_URL/auth/v1/.well-known/jwks.json`), or with `SUPABASE_JWT_SECRET` for projects that still use the legacy HS256 secret.
-- The browser never reads the database. All tables keep RLS on with no policies; only the backend writes to them.
+- The frontend signs in with Supabase Auth (email link or Google) and sends the access token with every API request.
+- The API verifies the token against the project's signing keys (`SUPABASE_URL/auth/v1/.well-known/jwks.json`), or with `SUPABASE_JWT_SECRET` for legacy projects.
+- The browser never reads the database. All tables keep RLS on with no policies, and only the API writes to them.
 
 Setup:
 
-1. Supabase → **Authentication → URL Configuration**: set **Site URL** to the Vercel URL and add `https://quite-reader.vercel.app/**` and `https://quite-reader-*.vercel.app/**` (and `http://localhost:5173/**` for local dev) to **Redirect URLs**.
-2. Supabase → **Authentication → Sign In / Providers**: Email is on by default. For Google, create an OAuth client in Google Cloud Console with the callback URL Supabase shows, then paste its client ID and secret.
+1. Supabase, **Authentication → URL Configuration**: set **Site URL** to the Vercel URL. Add `https://quite-reader.vercel.app/**`, `https://quite-reader-*.vercel.app/**` and `http://localhost:5173/**` to **Redirect URLs**.
+2. Supabase, **Authentication → Sign In / Providers**: Email is on by default. For Google, create an OAuth client in Google Cloud Console with the callback URL Supabase shows, then paste its client ID and secret.
 3. Render: set `SUPABASE_URL`.
-4. Vercel: set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (Supabase → Project Settings → API), then redeploy.
+4. Vercel: set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then redeploy.
 
 ---
 
-## Quick Cloud Deploy
+## Bring Your Own DeepSeek Key
 
-The simplest deployment path is:
+In **Settings**, choose DeepSeek and paste a key from [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys). **Test key** checks it against DeepSeek's balance endpoint without spending tokens.
 
-```text
-Railway backend + persistent SQLite volume
-Vercel frontend
-```
-
-### Backend on Railway
-
-1. Create a Railway project from this GitHub repository.
-2. Use the repository root as the service root.
-3. Attach a Railway Volume mounted at `/data`.
-4. Add environment variables from `.env.cloud.example`.
-5. Set the SQLite database path:
-
-```env
-DATABASE_URL="file:/data/quiet-reader.db"
-```
-
-6. After the frontend is deployed, set:
-
-```env
-ALLOWED_ORIGIN=https://your-frontend-domain.vercel.app
-```
-
-Railway uses `railway.json` and starts the backend with:
-
-```bash
-npm run start
-```
-
-### Frontend on Vercel
-
-1. Import this GitHub repository into Vercel.
-2. Set the root directory to `frontend`.
-3. Set:
-
-```env
-VITE_API_BASE_URL=https://your-backend-domain.up.railway.app
-```
-
-4. Deploy.
-
-After both services are live, check:
-
-```bash
-curl https://your-backend-domain.up.railway.app/health
-```
-
-Then open the Vercel URL and upload a small `.txt` file to test the full flow.
+- The key stays in the reader's browser: `localStorage` when "Remember on this device" is ticked (the default), `sessionStorage` otherwise.
+- It is sent in the `X-DeepSeek-Api-Key` header with each request, used only for that request, and never logged, cached or stored on the server.
+- A reader's key takes priority over `DEEPSEEK_API_KEY`.
 
 ---
 
-## Data and Privacy Notes
+## Deploy
 
-Quiet Reader parses uploaded books on the backend and stores parsed book/chapter data plus cached agent outputs in SQLite. If you deploy this publicly, review your storage policy and only upload content you have the right to process.
+- **API on Render**: create a Blueprint from `render.yaml`. Set `DATABASE_URL` (Supabase Session pooler), `SUPABASE_URL` and any provider keys. The Docker image runs `initDb` before starting, so schema changes apply on deploy.
+- **App on Vercel**: import the repository with `frontend` as the root directory. Set the three `VITE_` variables. `frontend/vercel.json` rewrites every path to `index.html` so routes like `/shelf` work on reload.
 
-For a production app with user accounts or long-term libraries, consider replacing SQLite with Postgres and adding authentication.
+After both are live, open `https://<api>/health`, then open the app and upload a small `.txt` file.
 
 ---
 
-## Development Notes
+## Data and Privacy
 
-- Do not commit `.env`, local SQLite databases, `node_modules`, or build output.
-- `.env.example` is for local development.
-- `.env.cloud.example` is a deployment template; put real secrets in Railway/Vercel dashboards, not in Git.
-- The `mock` provider is useful for UI testing and demos without LLM cost.
+Uploaded books are parsed on the server. Parsed chapters, EPUB covers and cached model output are stored in Postgres and shared between readers who upload the same file, while each reader's shelf, progress and word marks are private to their account. Guest books stay in the guest's browser (IndexedDB), although they are sent to the API to be parsed and prepared. Only upload books you have the right to process.
 
 ---
 

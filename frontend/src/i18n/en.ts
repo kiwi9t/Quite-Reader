@@ -31,11 +31,6 @@ export const en = {
     ctaSignedIn: "Open my bookshelf",
     fileTypes: "EPUB, TXT or Markdown",
     tryGuest: "Try it without an account",
-    features: [
-      "Only the words that matter in this chapter, chosen for your level.",
-      "Explanations in simple English, Spanish or Chinese.",
-      "Your bookshelf and progress follow you to any device.",
-    ],
     exampleSource: "The Lantern Room, chapter 1",
     exampleWordType: "adjective",
     exampleGloss: "Made of a shiny yellow metal. Here it tells you the lantern is old-fashioned.",
