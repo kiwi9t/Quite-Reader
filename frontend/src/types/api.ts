@@ -28,13 +28,6 @@ export class ApiClientError extends Error {
   }
 }
 
-export interface HealthResponse {
-  ok: true;
-  message: string;
-  llmProvider: string;
-  availableProviders?: string[];
-}
-
 export interface LimitsResponse {
   maxJsonBodyBytes?: number;
   maxUploadBytes?: number;

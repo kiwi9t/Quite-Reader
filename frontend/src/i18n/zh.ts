@@ -32,11 +32,6 @@ export const zh: Messages = {
     ctaSignedIn: "打开我的书架",
     fileTypes: "支持 EPUB、TXT、Markdown",
     tryGuest: "不登录，先试试",
-    features: [
-      "只讲这一章里真正重要的词，按你的水平挑选。",
-      "可以用简单英文、西班牙语或中文解释。",
-      "书架和阅读进度在任何设备上都能接着用。",
-    ],
     exampleSource: "The Lantern Room，第 1 章",
     exampleWordType: "形容词",
     exampleGloss: "黄铜（的）。这里说明灯是旧式的，带出房间的年代感。",
