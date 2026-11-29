@@ -30,7 +30,11 @@ export async function loadOrGeneratePreview(
   if (bookId) {
     try {
       const saved = await getChapterState(bookId, payload.readingProgress.currentChapterIndex);
-      if (saved.preview && sameReader(saved.userInput, payload.userInput)) {
+      if (
+        saved.preview &&
+        sameReader(saved.userInput, payload.userInput) &&
+        (saved.preview.explanationLanguage ?? "zh") === (payload.explanationLanguage ?? "zh")
+      ) {
         return { preview: saved.preview, wordStatus: saved.wordStatus, fromSaved: true };
       }
     } catch {

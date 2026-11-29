@@ -22,12 +22,16 @@ export interface ReadingProgress {
 }
 
 export interface ReadingPreloadRequest {
+  /** Language for explanations; the backend defaults to "zh". */
+  explanationLanguage?: "zh" | "en" | "es";
   userInput: UserInput;
   chapterInput: ChapterInput;
   readingProgress: ReadingProgress;
 }
 
 export interface ReadingPreloadViewModel {
+  /** Missing on previews saved before explanation languages existed (Chinese). */
+  explanationLanguage?: "zh" | "en" | "es";
   chapterHeader: {
     title: string;
     progressLabel: string;

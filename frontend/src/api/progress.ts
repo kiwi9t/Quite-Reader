@@ -5,6 +5,8 @@ export type WordStatus = "known" | "fuzzy" | "forgot";
 
 export interface BookProgress {
   currentChapterIndex: number | null;
+  /** How far into the current chapter, 0 to 1. */
+  chapterProgress?: number | null;
   safePreviousSummary: string;
   chapters: Array<{ chapterIndex: number; hasPreview: boolean; markedWords: number }>;
   updatedAt: string | null;
@@ -24,7 +26,7 @@ export function getBookProgress(bookId: string): Promise<BookProgress> {
 
 export function updateBookProgress(
   bookId: string,
-  patch: { currentChapterIndex?: number; safePreviousSummary?: string }
+  patch: { currentChapterIndex?: number; chapterProgress?: number; safePreviousSummary?: string }
 ): Promise<BookProgress> {
   return requestJson<BookProgress>(`${base(bookId)}/progress`, {
     method: "PUT",

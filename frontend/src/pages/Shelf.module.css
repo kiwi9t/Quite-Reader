@@ -1,0 +1,240 @@
+.main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 36px var(--gutter) 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+.guestBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border-radius: var(--radius-m);
+  background: var(--accent-soft);
+  font-size: 14px;
+  line-height: 1.5;
+  flex-wrap: wrap;
+}
+.guestBanner p {
+  flex: 1 1 320px;
+}
+
+.continue {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  gap: 28px;
+  align-items: center;
+  padding: 26px 30px;
+  border-radius: var(--radius-l);
+  background: var(--hero);
+  color: var(--hero-ink);
+  animation: rise 0.6s var(--ease-out) both;
+}
+.continueCover {
+  width: 104px;
+}
+.continueText {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.continueLabel {
+  font-size: 14px;
+  color: var(--hero-muted);
+}
+.continueTitle {
+  font-family: var(--font-book);
+  font-weight: 500;
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.15;
+}
+.continueMeta {
+  font-size: 15px;
+  color: var(--hero-muted);
+}
+.continueButton {
+  background: var(--hero-ink);
+  color: var(--hero);
+  border-radius: 999px;
+  min-height: 48px;
+  padding: 0 24px;
+}
+.continueButton:hover {
+  background: #fff;
+}
+
+.shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.shelfHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.title {
+  font-family: var(--font-book);
+  font-weight: 500;
+  font-size: clamp(28px, 3.4vw, 38px);
+  letter-spacing: -0.015em;
+}
+.count {
+  font-size: 14px;
+  color: var(--muted);
+}
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 40px 28px;
+}
+.book {
+  position: relative;
+  animation: rise 0.5s var(--ease-out) both;
+}
+.bookLink {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--ink);
+}
+.bookCover {
+  transition: transform 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out);
+}
+.bookLink:hover .bookCover,
+.bookLink:focus-visible .bookCover {
+  transform: translateY(-6px) rotate(-0.6deg);
+  box-shadow: 0 22px 40px rgba(20, 26, 24, 0.28);
+}
+.bar {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.bookTitle {
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.bookMeta {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: -6px;
+}
+.remove {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.book:hover .remove,
+.remove:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .remove {
+    opacity: 0.85;
+  }
+}
+
+.uploadTile {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 6px;
+  border: 1.5px dashed var(--line-strong);
+  background: transparent;
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: center;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.uploadTile:hover:not(:disabled),
+.uploadTile[data-dragging="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.uploadLabel {
+  font-weight: 600;
+  font-size: 15px;
+}
+.uploadHint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.empty {
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.empty h2 {
+  font-size: 20px;
+}
+.empty p {
+  color: var(--ink-2);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (max-width: 640px) {
+  .continue {
+    grid-template-columns: 72px minmax(0, 1fr);
+    padding: 20px;
+    gap: 18px;
+  }
+  .continueCover {
+    width: 72px;
+  }
+  .continueButton {
+    grid-column: 1 / -1;
+  }
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 18px;
+  }
+}
