@@ -10,6 +10,7 @@ const TABLES = [
   "NonSpoilerContextCache",
   "ReadingProgressRecord",
   "UserSettings",
+  "UserBook",
 ] as const;
 
 const SCHEMA_SQL = `
@@ -89,6 +90,23 @@ CREATE TABLE IF NOT EXISTS "UserSettings" (
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL
 );
+
+-- Books on each signed-in reader's shelf.
+CREATE TABLE IF NOT EXISTS "UserBook" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "userId" TEXT NOT NULL,
+  "bookId" TEXT NOT NULL,
+  "filename" TEXT NOT NULL,
+  "uploadedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "lastOpenedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "UserBook_bookId_fkey"
+    FOREIGN KEY ("bookId") REFERENCES "Book" ("id")
+    ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "UserBook_userId_bookId_key"
+  ON "UserBook"("userId", "bookId");
+CREATE INDEX IF NOT EXISTS "UserBook_userId_lastOpenedAt_idx"
+  ON "UserBook"("userId", "lastOpenedAt");
 
 CREATE UNIQUE INDEX IF NOT EXISTS "UserProfileCache_userInputHash_key"
   ON "UserProfileCache"("userInputHash");
